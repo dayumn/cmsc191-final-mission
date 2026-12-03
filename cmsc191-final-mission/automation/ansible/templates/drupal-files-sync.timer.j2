@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Active-Master Drupal File Sync every 5 seconds
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=5s
+AccuracySec=1s
+Unit=drupal-files-sync.service
+
+[Install]
+WantedBy=timers.target

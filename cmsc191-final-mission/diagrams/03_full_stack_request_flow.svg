@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-label="End-to-End Request Flow and Failover State Machine">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 13px; fill: #475569; }
+      .zone-label { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+      .box-title { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 13.5px; font-weight: 700; fill: #0f172a; }
+      .box-sub { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11px; fill: #334155; }
+      .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 10.8px; fill: #1e293b; }
+      .mono-bold { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 11px; font-weight: 700; fill: #0f172a; }
+      .step-num { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px; font-weight: 700; fill: #ffffff; }
+    </style>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="a-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/>
+    </marker>
+    <marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1280" height="820"/>
+  <rect x="20" y="18" width="1240" height="784" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="44" y="54" class="title">Figure 3. End-to-End Request Pipeline &amp; Multi-Layer Failover State Machine</text>
+  <text x="44" y="76" class="subtitle">Normal HTTP/SQL Transaction Flow (Top) • Automated Web-Tier &amp; DB-Tier Failure Detection, Failover, and Recovery States (Bottom)</text>
+  <line x1="44" y1="90" x2="1236" y2="90" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- SECTION A: Normal Request Flow -->
+  <rect x="44" y="106" width="1192" height="156" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="60" y="126" class="zone-label" fill="#1d4ed8">A. Steady-State End-to-End Request Flow (Read/Write + Session Persistence + Asset Sync)</text>
+
+  <!-- 6 Pipeline Steps -->
+  <rect x="64" y="142" width="166" height="102" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+  <circle cx="82" cy="160" r="11" fill="#1d4ed8"/><text x="78" y="164" class="step-num">1</text>
+  <text x="99" y="164" class="box-title">Client Browser</text>
+  <text x="74" y="184" class="mono">work01 workstation</text>
+  <text x="74" y="200" class="mono">http://10.0.9.248/</text>
+  <text x="74" y="216" class="box-sub">Sends session cookie</text>
+  <text x="74" y="232" class="box-sub">to Floating VIP</text>
+
+  <line x1="230" y1="193" x2="254" y2="193" stroke="#1d4ed8" stroke-width="2" marker-end="url(#a-blue)"/>
+
+  <rect x="256" y="142" width="174" height="102" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+  <circle cx="274" cy="160" r="11" fill="#1d4ed8"/><text x="270" y="164" class="step-num">2</text>
+  <text x="291" y="164" class="box-title">Keepalived VIP</text>
+  <text x="266" y="184" class="mono">10.0.9.248 on enp0s3</text>
+  <text x="266" y="200" class="mono">Held by active MASTER</text>
+  <text x="266" y="216" class="box-sub">firewalld allows :80</text>
+  <text x="266" y="232" class="box-sub">&amp; protocol vrrp (112)</text>
+
+  <line x1="430" y1="193" x2="454" y2="193" stroke="#1d4ed8" stroke-width="2" marker-end="url(#a-blue)"/>
+
+  <rect x="456" y="142" width="180" height="102" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.8"/>
+  <circle cx="474" cy="160" r="11" fill="#1d4ed8"/><text x="470" y="164" class="step-num">3</text>
+  <text x="491" y="164" class="box-title">Apache + PHP 8.5</text>
+  <text x="466" y="184" class="mono">httpd → php-fpm sock</text>
+  <text x="466" y="200" class="mono">Drupal 11.4.14 kernel</text>
+  <text x="466" y="216" class="box-sub">Validates trusted_host</text>
+  <text x="466" y="232" class="box-sub">&amp; shared hash_salt</text>
+
+  <line x1="636" y1="193" x2="660" y2="193" stroke="#1d4ed8" stroke-width="2" marker-end="url(#a-blue)"/>
+
+  <rect x="662" y="142" width="174" height="102" rx="6" fill="#ffffff" stroke="#047857" stroke-width="1.8"/>
+  <circle cx="680" cy="160" r="11" fill="#047857"/><text x="676" y="164" class="step-num">4</text>
+  <text x="697" y="164" class="box-title">Local HAProxy</text>
+  <text x="672" y="184" class="mono">127.0.0.1:3306 (TCP)</text>
+  <text x="672" y="200" class="mono">Selects 1st UP backend</text>
+  <text x="672" y="216" class="box-sub">Primary: db1 (.10.21)</text>
+  <text x="672" y="232" class="box-sub">Backup: db2 → db3</text>
+
+  <line x1="836" y1="193" x2="860" y2="193" stroke="#047857" stroke-width="2" marker-end="url(#a-green)"/>
+
+  <rect x="862" y="142" width="176" height="102" rx="6" fill="#ffffff" stroke="#047857" stroke-width="1.8"/>
+  <circle cx="880" cy="160" r="11" fill="#047857"/><text x="876" y="164" class="step-num">5</text>
+  <text x="897" y="164" class="box-title">Galera Commit</text>
+  <text x="872" y="184" class="mono">Write-Set cert (4567)</text>
+  <text x="872" y="200" class="mono">Synchronous to 3/3</text>
+  <text x="872" y="216" class="box-sub">sessions, node, users</text>
+  <text x="872" y="232" class="box-sub">committed atomically</text>
+
+  <line x1="1038" y1="193" x2="1062" y2="193" stroke="#6d28d9" stroke-width="2" marker-end="url(#a-blue)"/>
+
+  <rect x="1064" y="142" width="154" height="102" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+  <circle cx="1082" cy="160" r="11" fill="#7c3aed"/><text x="1078" y="164" class="step-num">6</text>
+  <text x="1099" y="164" class="box-title">Asset Sync</text>
+  <text x="1074" y="184" class="mono">systemd 5s timer</text>
+  <text x="1074" y="200" class="mono">rsync files/ → peer</text>
+  <text x="1074" y="216" class="box-sub">Excludes Twig cache</text>
+  <text x="1074" y="232" class="box-sub">VIP-holder gated</text>
+
+  <!-- SECTION B: Web-Tier Failover State Machine -->
+  <rect x="44" y="282" width="584" height="500" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/>
+  <text x="60" y="303" class="zone-label" fill="#b45309">B. HA-Web Failover State Machine (Keepalived VRRP + 3-Layer Probe)</text>
+
+  <!-- State 1: Normal -->
+  <rect x="70" y="320" width="532" height="72" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="86" y="342" class="box-title" fill="#14532d">STATE 1: NORMAL OPERATION — web1 = MASTER (eff. priority 101)</text>
+  <text x="86" y="360" class="mono">• web1 holds VIP 10.0.9.248/24, advertises VRRP every 1s, pushes rsync every 5s</text>
+  <text x="86" y="377" class="mono">• web2 = BACKUP (priority 100), receives VRRP + rsync, passes local check_drupal.sh</text>
+
+  <!-- 3 Failure Triggers -->
+  <line x1="158" y1="392" x2="158" y2="424" stroke="#dc2626" stroke-width="2" marker-end="url(#a-red)"/>
+  <line x1="336" y1="392" x2="336" y2="424" stroke="#dc2626" stroke-width="2" marker-end="url(#a-red)"/>
+  <line x1="514" y1="392" x2="514" y2="424" stroke="#dc2626" stroke-width="2" marker-end="url(#a-red)"/>
+
+  <rect x="70" y="426" width="170" height="76" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="80" y="445" class="box-title" fill="#991b1b">Layer 1: VM Crash</text>
+  <text x="80" y="462" class="mono">VBox poweroff web1</text>
+  <text x="80" y="478" class="box-sub">VRRP adverts cease</text>
+  <text x="80" y="493" class="mono-bold" fill="#991b1b">Timeout: ~3.6s</text>
+
+  <rect x="251" y="426" width="170" height="76" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="261" y="445" class="box-title" fill="#991b1b">Layer 2: Service Stop</text>
+  <text x="261" y="462" class="mono">stop httpd / php-fpm</text>
+  <text x="261" y="478" class="box-sub">pidof fails (fall 2×2s)</text>
+  <text x="261" y="493" class="mono-bold" fill="#991b1b">Priority 101 → 81</text>
+
+  <rect x="432" y="426" width="170" height="76" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="442" y="445" class="box-title" fill="#991b1b">Layer 3: App Fault</text>
+  <text x="442" y="462" class="mono">Broken Drupal / 500</text>
+  <text x="442" y="478" class="box-sub">curl /user/login ≠ 200</text>
+  <text x="442" y="493" class="mono-bold" fill="#991b1b">Priority 101 → 81</text>
+
+  <!-- Converge to State 2 -->
+  <path d="M 158 502 L 158 522 L 514 522 L 514 502" fill="none" stroke="#b45309" stroke-width="1.8"/>
+  <line x1="336" y1="502" x2="336" y2="544" stroke="#b45309" stroke-width="2.2" marker-end="url(#a-amber)"/>
+
+  <!-- State 2: Failover Active -->
+  <rect x="70" y="546" width="532" height="86" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="86" y="568" class="box-title" fill="#92400e">STATE 2: AUTOMATIC FAILOVER — web2 PROMOTED TO MASTER</text>
+  <text x="86" y="586" class="mono">• web2 (priority 100 &gt; 81) claims VIP 10.0.9.248/24 &amp; sends Gratuitous ARP</text>
+  <text x="86" y="603" class="mono">• Logged-in Drupal session survives seamlessly (stored in Galera sessions table)</text>
+  <text x="86" y="620" class="mono">• web2 now gates &amp; runs active-master rsync (ready to sync uploads back to web1)</text>
+
+  <line x1="336" y1="632" x2="336" y2="660" stroke="#047857" stroke-width="2.2" marker-end="url(#a-green)"/>
+
+  <!-- State 3: Non-Preemptive Recovery -->
+  <rect x="70" y="662" width="532" height="104" rx="7" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.8"/>
+  <text x="86" y="684" class="box-title" fill="#1e3a8a">STATE 3: RECOVERY (nopreempt Policy — Zero Second Interruption)</text>
+  <text x="86" y="702" class="mono">• web1 boots / httpd restored → check_drupal.sh passes (rise 2×2s) → priority 101</text>
+  <text x="86" y="719" class="mono">• Because nopreempt is enabled, web2 RETAINS VIP (no flapping / zero disruption)</text>
+  <text x="86" y="736" class="mono">• web2 rsync timer pushes any uploads made during outage back to web1 within 5s</text>
+  <text x="86" y="753" class="mono">• Optional planned switchback: reload/restart keepalived on web2 → web1 MASTER</text>
+
+  <!-- SECTION C: DB-Tier Failover State Machine -->
+  <rect x="652" y="282" width="584" height="500" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6"/>
+  <text x="668" y="303" class="zone-label" fill="#047857">C. HA-DB Failover &amp; Recovery State Machine (Galera + HAProxy + DR)</text>
+
+  <!-- DB State 1 -->
+  <rect x="678" y="320" width="532" height="72" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="694" y="342" class="box-title" fill="#14532d">STATE 1: HEALTHY 3-NODE QUORUM (wsrep_cluster_size = 3)</text>
+  <text x="694" y="360" class="mono">• All 3 nodes Primary/Synced (state=4) → HTTP :9200 returns 200 OK on db1/db2/db3</text>
+  <text x="694" y="377" class="mono">• HAProxy on web1 &amp; web2 routes all SQL writes/reads to db1 (db2 &amp; db3 standby)</text>
+
+  <!-- Two DB failure modes -->
+  <line x1="808" y1="392" x2="808" y2="424" stroke="#dc2626" stroke-width="2" marker-end="url(#a-red)"/>
+  <line x1="1080" y1="392" x2="1080" y2="424" stroke="#dc2626" stroke-width="2" marker-end="url(#a-red)"/>
+
+  <rect x="678" y="426" width="260" height="84" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="690" y="445" class="box-title" fill="#991b1b">Scenario A: Node Crash (db1)</text>
+  <text x="690" y="462" class="mono">mariadb stop / VM poweroff db1</text>
+  <text x="690" y="478" class="box-sub">• Galera quorum: 2/3 remains Primary</text>
+  <text x="690" y="494" class="mono-bold" fill="#991b1b">• HAProxy :9200 fails (2×2s = ≤4s)</text>
+
+  <rect x="952" y="426" width="258" height="84" rx="6" fill="#fce7f3" stroke="#be123c" stroke-width="1.5"/>
+  <text x="964" y="445" class="box-title" fill="#9f1239">Scenario B: Logical Corruption</text>
+  <text x="964" y="462" class="mono">Accidental DROP TABLE / delete</text>
+  <text x="964" y="478" class="box-sub">• Replicated instantly to all 3 nodes!</text>
+  <text x="964" y="494" class="mono-bold" fill="#9f1239">• Requires Off-Node Backup DR</text>
+
+  <!-- Arrow from Scenario A down -->
+  <line x1="808" y1="510" x2="808" y2="544" stroke="#047857" stroke-width="2.2" marker-end="url(#a-green)"/>
+  <!-- Arrow from Scenario B down -->
+  <line x1="1080" y1="510" x2="1080" y2="544" stroke="#be123c" stroke-width="2.2" marker-end="url(#a-red)"/>
+
+  <!-- DB State 2A & 2B -->
+  <rect x="678" y="546" width="260" height="92" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="690" y="566" class="box-title" fill="#92400e">Auto-Failover to db2</text>
+  <text x="690" y="584" class="mono">• HAProxy drops db1 sockets</text>
+  <text x="690" y="600" class="mono">• Promotes db2 (.10.22) R/W</text>
+  <text x="690" y="616" class="mono">• Drupal writes continue &amp;</text>
+  <text x="690" y="630" class="mono">  replicate synchronously db2↔db3</text>
+
+  <rect x="952" y="546" width="258" height="92" rx="7" fill="#fff1f2" stroke="#be123c" stroke-width="1.8"/>
+  <text x="964" y="566" class="box-title" fill="#9f1239">Verified Backup Restore</text>
+  <text x="964" y="584" class="mono">• sha256sum -c backup.sha256</text>
+  <text x="964" y="600" class="mono">• restore_drupal_db.sh imports</text>
+  <text x="964" y="616" class="mono">  into active Galera node</text>
+  <text x="964" y="630" class="mono">• Galera replicates restored DB</text>
+
+  <!-- Arrows to Final Recovery -->
+  <line x1="808" y1="638" x2="808" y2="660" stroke="#047857" stroke-width="2.2" marker-end="url(#a-green)"/>
+  <line x1="1080" y1="638" x2="1080" y2="660" stroke="#047857" stroke-width="2.2" marker-end="url(#a-green)"/>
+
+  <!-- DB State 3: IST/SST Rejoin -->
+  <rect x="678" y="662" width="532" height="104" rx="7" fill="#d1fae5" stroke="#059669" stroke-width="1.8"/>
+  <text x="694" y="684" class="box-title" fill="#065f46">STATE 3: AUTOMATIC RE-SYNCHRONIZATION (IST / SST) &amp; FULL QUORUM</text>
+  <text x="694" y="702" class="mono">• db1 returns → connects via gcomm:// → receives missed writes via IST (4568)</text>
+  <text x="694" y="719" class="mono">• (If gap exceeds gcache.size, Galera automatically performs full rsync SST :4444)</text>
+  <text x="694" y="736" class="mono">• Once wsrep_local_state = 4 (Synced), :9200 returns 200 → wsrep_cluster_size = 3</text>
+  <text x="694" y="753" class="mono">• Zero data loss verified via row counts &amp; Drupal published articles on all 3 nodes</text>
+</svg>

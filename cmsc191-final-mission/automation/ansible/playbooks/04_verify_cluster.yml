@@ -1,0 +1,140 @@
+---
+# =============================================================================
+# 04_verify_cluster.yml — Automated End-to-End HA Cluster Readiness Audit
+# CMSC 191 Final Mission: Enterprise HA Drupal 11.4.14 Infrastructure
+#
+# Read-only verification playbook (changed=0) confirming:
+#   - SELinux Enforcing & zero failed systemd units across all 5 VMs
+#   - 3-node MariaDB Galera Primary/Synced quorum + HTTP :9200 probes
+#   - Apache, PHP-FPM 8.5, HAProxy 3.0.31, Keepalived 2.2.8, & rsync timer
+#   - Exclusive VIP ownership (10.0.9.248) and live HTTP 200 Drupal response
+#   - Off-node backup archive presence and SHA-256 validity
+# =============================================================================
+- name: Audit 1 — Base OS, Identity, SELinux, and Systemd Health (All 5 VMs)
+  hosts: drupal_cluster
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Gather hostname, machine-id, SELinux mode, and failed units
+      ansible.builtin.shell: |
+        echo "host=$(hostname) mid=$(cat /etc/machine-id) selinux=$(getenforce) failed=$(systemctl --failed --no-legend | wc -l)"
+      register: base_audit
+      changed_when: false
+
+    - name: Assert SELinux is Enforcing
+      ansible.builtin.assert:
+        that:
+          - "'selinux=Enforcing' in base_audit.stdout"
+        fail_msg: "SELinux is NOT Enforcing on {{ inventory_hostname }}!"
+
+    - name: Print base health line
+      ansible.builtin.debug:
+        msg: "{{ base_audit.stdout }}"
+
+- name: Audit 2 — 3-Node MariaDB Galera Cluster Quorum & Health Probes
+  hosts: db_nodes
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Query Galera wsrep status variables
+      ansible.builtin.command: >
+        mariadb -N -B -e "SHOW STATUS WHERE Variable_name IN
+        ('wsrep_cluster_size','wsrep_cluster_status','wsrep_local_state','wsrep_local_state_comment','wsrep_ready');"
+      register: wsrep_status
+      changed_when: false
+
+    - name: Assert cluster size is 3, Primary, Synced (4), and Ready
+      ansible.builtin.assert:
+        that:
+          - "'wsrep_cluster_size\t3' in wsrep_status.stdout"
+          - "'wsrep_cluster_status\tPrimary' in wsrep_status.stdout"
+          - "'wsrep_local_state\t4' in wsrep_status.stdout"
+          - "'wsrep_ready\tON' in wsrep_status.stdout"
+
+    - name: Verify HTTP :9200 health responder returns 200 OK
+      ansible.builtin.command: "curl -fsS http://{{ private_ip }}:{{ galera_healthcheck_port }}/"
+      register: db_hc
+      changed_when: false
+
+    - name: Check whether temporary bridged NIC1 is detached
+      ansible.builtin.shell: "ip -br addr | grep -q '^{{ bridged_interface }}' && echo 'ATTACHED' || echo 'DETACHED (ISOLATED)'"
+      register: nic1_status
+      changed_when: false
+
+    - name: Report DB node readiness
+      ansible.builtin.debug:
+        msg: "{{ db_hc.stdout.strip() }} | NIC1={{ nic1_status.stdout.strip() }}"
+
+- name: Audit 3 — HA-Web Services, HAProxy Routing, VIP Ownership, & Drupal HTTP Response
+  hosts: web_nodes
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify required daemons are active
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      loop:
+        - httpd
+        - php-fpm
+        - haproxy
+        - keepalived
+        - drupal-files-sync.timer
+      changed_when: false
+
+    - name: Run 3-layer health check script (/usr/local/bin/check_drupal.sh)
+      ansible.builtin.command: /usr/local/bin/check_drupal.sh
+      changed_when: false
+
+    - name: Check VIP ownership on {{ bridged_interface }}
+      ansible.builtin.shell: "ip -4 addr show dev {{ bridged_interface }} | grep -q '{{ ha_vip }}/' && echo 'MASTER' || echo 'BACKUP'"
+      register: vip_role
+      changed_when: false
+
+    - name: Test SQL query through local HAProxy (127.0.0.1:3306)
+      ansible.builtin.command: >
+        mariadb -h {{ haproxy_mysql_bind }} -P {{ haproxy_mysql_port }}
+        -u {{ drupal_db_user }} -p{{ drupal_db_password }}
+        -N -B -e "SELECT @@hostname, @@wsrep_node_name;"
+      no_log: true
+      register: web_sql
+      changed_when: false
+
+    - name: Report Web node status
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} | VIP Role={{ vip_role.stdout.strip() }} | Active DB Backend={{ web_sql.stdout.strip() }}"
+
+- name: Audit 4 — End-to-End Floating VIP & Off-Node Backup Verification
+  hosts: backup_archive
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Assert exactly ONE web node holds VIP {{ ha_vip }} (no split-VIP)
+      ansible.builtin.assert:
+        that:
+          - >-
+            (groups['web_nodes'] | map('extract', hostvars, ['vip_role', 'stdout'])
+            | map('trim') | select('equalto', 'MASTER') | list | length) == 1
+        fail_msg: "VIP split-brain or missing VIP detected across web_nodes!"
+
+    - name: Probe Drupal through Floating VIP http://{{ ha_vip }}/user/login
+      ansible.builtin.command: "curl -sS -D - -o /dev/null --max-time 5 http://{{ ha_vip }}/user/login"
+      register: vip_http
+      changed_when: false
+      failed_when: "'200 OK' not in vip_http.stdout"
+
+    - name: Verify latest off-node backup SHA-256 on web1
+      ansible.builtin.shell: |
+        cd "{{ backup_offnode_dir }}"
+        sha256sum -c "$(ls -1t drupal_*.sql.gz.sha256 | head -n 1)"
+      register: sha_check
+      changed_when: false
+
+    - name: Final Cluster Readiness Summary
+      ansible.builtin.debug:
+        msg:
+          - "VIP HTTP Status: 200 OK via http://{{ ha_vip }}/user/login"
+          - "Responding Node Header: {{ (vip_http.stdout_lines | select('search', 'X-HA-Web-Node') | list | first) | default('N/A') }}"
+          - "Off-Node Backup Verification: {{ sha_check.stdout.strip() }}"

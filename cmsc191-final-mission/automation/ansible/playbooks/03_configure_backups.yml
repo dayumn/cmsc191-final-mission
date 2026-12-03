@@ -1,0 +1,111 @@
+---
+# =============================================================================
+# 03_configure_backups.yml — Independent Off-Node Backup & Retention Automation
+# CMSC 191 Final Mission: Enterprise HA Drupal 11.4.14 Infrastructure
+#
+# Configures automated logical backups on jlpena1-db3 (non-primary write node)
+# with gzip compression, SHA-256 checksums, 7-day retention pruning, and
+# off-node archiving to jlpena1-web1:/var/backups/drupal-db/ over enp0s8.
+# =============================================================================
+- name: Phase 3A — Prepare off-node backup archive directory on web1
+  hosts: backup_archive
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create off-node backup archive directory {{ backup_offnode_dir }}
+      ansible.builtin.file:
+        path: "{{ backup_offnode_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+- name: Phase 3B — Deploy backup/restore scripts and systemd timer on db3
+  hosts: backup_runner
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create local staging backup directory {{ backup_local_dir }}
+      ansible.builtin.file:
+        path: "{{ backup_local_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create restricted MariaDB credentials file (/root/.my.cnf.backup, mode 0600)
+      ansible.builtin.copy:
+        dest: /root/.my.cnf.backup
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          [client]
+          user={{ drupal_backup_user }}
+          password={{ drupal_backup_password }}
+      no_log: true
+
+    - name: Install backup_drupal_db.sh and restore_drupal_db.sh on db3
+      ansible.builtin.copy:
+        src: "../../scripts/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        owner: root
+        group: root
+        mode: "0750"
+      loop:
+        - backup_drupal_db.sh
+        - restore_drupal_db.sh
+
+    - name: Deploy drupal-db-backup.service and drupal-db-backup.timer
+      ansible.builtin.template:
+        src: "../templates/{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - drupal-db-backup.service
+        - drupal-db-backup.timer
+
+    - name: Enable and start drupal-db-backup.timer
+      ansible.builtin.systemd:
+        name: drupal-db-backup.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Execute an initial baseline backup run immediately to verify end-to-end pipeline
+      ansible.builtin.systemd:
+        name: drupal-db-backup.service
+        state: started
+      changed_when: true
+
+    - name: List generated local backups on db3
+      ansible.builtin.command: "ls -lh {{ backup_local_dir }}"
+      register: db3_backups
+      changed_when: false
+
+    - name: Display local backups on db3
+      ansible.builtin.debug:
+        msg: "{{ db3_backups.stdout_lines }}"
+
+- name: Phase 3C — Verify off-node backup archive integrity on web1
+  hosts: backup_archive
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify SHA-256 checksum of newest archived dump on web1
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ backup_offnode_dir }}"
+        LATEST_SHA="$(ls -1t drupal_*.sql.gz.sha256 | head -n 1)"
+        sha256sum -c "$LATEST_SHA"
+      register: offnode_sha
+      changed_when: false
+
+    - name: Display verified off-node backup checksum result
+      ansible.builtin.debug:
+        msg: "{{ offnode_sha.stdout }}"

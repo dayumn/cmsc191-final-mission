@@ -1,0 +1,26 @@
+# Managed by Ansible — CMSC 191 Final Mission (Apache HTTP Server VirtualHost for Drupal 11.4.14)
+# Deployed to: /etc/httpd/conf.d/drupal.conf on jlpena1-web1 & jlpena1-web2
+
+<VirtualHost *:80>
+    ServerName {{ ha_vip }}
+    ServerAlias {{ inventory_hostname }} localhost
+
+    DocumentRoot {{ drupal_web_root }}
+
+    <Directory {{ drupal_web_root }}>
+        Options FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    # Prevent direct web access to Drupal sensitive metadata/config files
+    <FilesMatch "\.(engine|inc|install|make|module|profile|po|sh|.*sql|theme|twig|tpl(\.php)?|xtmpl|yml)(~|\.sw[op]|\.bak|\.orig|\.save)?$|^(\.(?!well-known).*|Entries.*|Repository|Root|Tag|Template|composer\.(json|lock)|web\.config)$|^#.*#$|\.php(~|\.sw[op]|\.bak|\.orig|\.save)$">
+        Require all denied
+    </FilesMatch>
+
+    # Expose responding web node header for live HA failover verification
+    Header always set X-HA-Web-Node "{{ inventory_hostname }}"
+
+    ErrorLog /var/log/httpd/drupal_error.log
+    CustomLog /var/log/httpd/drupal_access.log combined
+</VirtualHost>

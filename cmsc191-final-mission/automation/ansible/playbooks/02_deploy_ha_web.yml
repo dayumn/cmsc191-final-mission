@@ -1,0 +1,305 @@
+---
+# =============================================================================
+# 02_deploy_ha_web.yml — Active-Passive HA-Web Stack + Drupal 11.4.14 + HAProxy
+# CMSC 191 Final Mission: Enterprise HA Drupal 11.4.14 Infrastructure
+#
+# Configures Apache httpd, PHP 8.5 (php-fpm), Drupal 11.4.14, Local HAProxy
+# 3.0.31 (127.0.0.1:3306 -> Galera), Keepalived 2.2.8 (VIP 10.0.9.248, VRID 59,
+# nopreempt), 3-layer health check, and active-master-gated rsync file sync.
+# =============================================================================
+- name: Phase 2 — Deploy Apache, PHP 8.5, Drupal 11.4.14, HAProxy, Keepalived & File Sync
+  hosts: web_nodes
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Install Apache, PHP 8.5 extensions, HAProxy, Keepalived, and operational utilities
+      ansible.builtin.dnf:
+        name:
+          - httpd
+          - php
+          - php-cli
+          - php-common
+          - php-fpm
+          - php-mysqlnd
+          - php-pdo
+          - php-gd
+          - php-xml
+          - php-mbstring
+          - php-intl
+          - php-zip
+          - php-curl
+          - haproxy
+          - keepalived
+          - rsync
+          - tar
+          - gzip
+          - mariadb
+          - curl
+          - policycoreutils-python-utils
+          - firewalld
+        state: present
+
+    - name: Ensure firewalld is enabled and running
+      ansible.builtin.systemd:
+        name: firewalld
+        enabled: true
+        state: started
+
+    - name: Permit HTTP and VRRP (IP protocol 112) in firewalld
+      ansible.builtin.shell: |
+        set -euo pipefail
+        changed=0
+        if ! firewall-cmd --permanent --query-service=http >/dev/null 2>&1; then
+          firewall-cmd --permanent --add-service=http
+          changed=1
+        fi
+        if ! firewall-cmd --permanent --query-protocol=vrrp >/dev/null 2>&1; then
+          firewall-cmd --permanent --add-protocol=vrrp
+          changed=1
+        fi
+        if [[ "$changed" -eq 1 ]]; then
+          firewall-cmd --reload
+          echo "CHANGED"
+        fi
+      register: fw_web
+      changed_when: "'CHANGED' in fw_web.stdout"
+
+    - name: Configure SELinux booleans for Apache, HAProxy, and Keepalived (Enforcing mode)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        changed=0
+        for b in httpd_can_network_connect_db httpd_can_network_connect haproxy_connect_any keepalived_connect_any; do
+          if getsebool "$b" >/dev/null 2>&1; then
+            if [[ "$(getsebool "$b" | awk '{print $3}')" != "on" ]]; then
+              setsebool -P "$b" 1
+              changed=1
+            fi
+          fi
+        done
+        [[ "$changed" -eq 1 ]] && echo "CHANGED" || true
+      register: selinux_web_bools
+      changed_when: "'CHANGED' in selinux_web_bools.stdout"
+
+    - name: Deploy PHP 8.5 tuning for Drupal 11.4.14 (/etc/php.d/99-drupal.ini)
+      ansible.builtin.copy:
+        dest: /etc/php.d/99-drupal.ini
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          ; Managed by Ansible — Drupal 11.4.14 PHP 8.5 Runtime Tuning
+          memory_limit = 256M
+          upload_max_filesize = 32M
+          post_max_size = 32M
+          max_execution_time = 120
+          date.timezone = Asia/Manila
+          opcache.enable = 1
+          opcache.memory_consumption = 128
+          opcache.interned_strings_buffer = 16
+          opcache.max_accelerated_files = 10000
+          opcache.revalidate_freq = 2
+      notify: Restart php-fpm
+
+    # --- Local HAProxy 3.0.31 DB Router ---
+    - name: Deploy /etc/haproxy/haproxy.cfg
+      ansible.builtin.template:
+        src: ../templates/haproxy.cfg.j2
+        dest: /etc/haproxy/haproxy.cfg
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "/usr/sbin/haproxy -c -f %s"
+      notify: Restart haproxy
+
+    - name: Enable and start HAProxy immediately so Drupal can reach 127.0.0.1:3306
+      ansible.builtin.systemd:
+        name: haproxy
+        enabled: true
+        state: started
+
+    - name: Verify local HAProxy routes SQL connections to Galera cluster
+      ansible.builtin.command: >
+        mariadb -h {{ haproxy_mysql_bind }} -P {{ haproxy_mysql_port }}
+        -u {{ drupal_db_user }} -p{{ drupal_db_password }}
+        -N -B -e "SELECT @@hostname, @@wsrep_node_name;"
+      no_log: true
+      register: haproxy_sql_test
+      changed_when: false
+
+    # --- Drupal 11.4.14 Extraction & Identical Configuration ---
+    - name: Check whether Drupal 11.4.14 is already installed at {{ drupal_web_root }}
+      ansible.builtin.stat:
+        path: "{{ drupal_web_root }}/index.php"
+      register: drupal_installed
+
+    - name: Check for pre-staged Drupal tarball at {{ drupal_local_tarball }}
+      ansible.builtin.stat:
+        path: "{{ drupal_local_tarball }}"
+      register: staged_tarball
+
+    - name: Download Drupal {{ drupal_version }} tarball if not pre-staged
+      when: not drupal_installed.stat.exists and not staged_tarball.stat.exists
+      ansible.builtin.get_url:
+        url: "{{ drupal_tarball_url }}"
+        dest: "{{ drupal_local_tarball }}"
+        mode: "0644"
+
+    - name: Extract Drupal {{ drupal_version }} into {{ drupal_web_root }}
+      when: not drupal_installed.stat.exists
+      ansible.builtin.shell: |
+        set -euo pipefail
+        mkdir -p "{{ drupal_web_root }}"
+        tar -xzf "{{ drupal_local_tarball }}" --strip-components=1 -C "{{ drupal_web_root }}"
+      changed_when: true
+
+    - name: Ensure Drupal writable directories exist (files, private, config sync)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: apache
+        group: apache
+        mode: "0775"
+      loop:
+        - "{{ drupal_files_dir }}"
+        - "{{ drupal_private_files_dir }}"
+        - "{{ drupal_config_sync_dir }}"
+
+    - name: Create sites/default/settings.php from default.settings.php if missing
+      ansible.builtin.copy:
+        src: "{{ drupal_web_root }}/sites/default/default.settings.php"
+        dest: "{{ drupal_web_root }}/sites/default/settings.php"
+        remote_src: true
+        force: false
+        owner: apache
+        group: apache
+        mode: "0644"
+
+    - name: Deploy shared HA settings.local.php (127.0.0.1:3306, hash_salt, trusted_host_patterns)
+      ansible.builtin.template:
+        src: ../templates/settings.local.php.j2
+        dest: "{{ drupal_web_root }}/sites/default/settings.local.php"
+        owner: apache
+        group: apache
+        mode: "0640"
+
+    - name: Ensure settings.php includes settings.local.php
+      ansible.builtin.blockinfile:
+        path: "{{ drupal_web_root }}/sites/default/settings.php"
+        marker: "// {mark} CMSC191 HA LOCAL SETTINGS"
+        block: |
+          if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
+            include $app_root . '/' . $site_path . '/settings.local.php';
+          }
+
+    - name: Set Drupal baseline ownership and SELinux contexts
+      ansible.builtin.shell: |
+        set -euo pipefail
+        chown -R apache:apache "{{ drupal_web_root }}" "{{ drupal_private_files_dir }}" "{{ drupal_config_sync_dir }}"
+        semanage fcontext -a -t httpd_sys_rw_content_t "{{ drupal_files_dir }}(/.*)?" 2>/dev/null || true
+        semanage fcontext -a -t httpd_sys_rw_content_t "{{ drupal_private_files_dir }}(/.*)?" 2>/dev/null || true
+        semanage fcontext -a -t httpd_sys_rw_content_t "{{ drupal_config_sync_dir }}(/.*)?" 2>/dev/null || true
+        semanage fcontext -a -t httpd_sys_rw_content_t "{{ drupal_web_root }}/sites/default/settings\.php" 2>/dev/null || true
+        restorecon -Rv "{{ drupal_web_root }}" "{{ drupal_private_files_dir }}" "{{ drupal_config_sync_dir }}" >/dev/null
+      changed_when: false
+
+    # --- Apache HTTP Server VirtualHost ---
+    - name: Deploy Apache VirtualHost (/etc/httpd/conf.d/drupal.conf)
+      ansible.builtin.template:
+        src: ../templates/drupal.conf.j2
+        dest: /etc/httpd/conf.d/drupal.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "/usr/sbin/httpd -t -f /etc/httpd/conf/httpd.conf"
+      notify: Restart httpd
+
+    - name: Enable and start php-fpm and httpd
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - php-fpm
+        - httpd
+
+    # --- Active-Master File Sync (rsync over enp0s8) ---
+    - name: Deploy /usr/local/bin/sync_drupal_files.sh
+      ansible.builtin.template:
+        src: ../templates/sync_drupal_files.sh.j2
+        dest: /usr/local/bin/sync_drupal_files.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy drupal-files-sync.service and drupal-files-sync.timer
+      ansible.builtin.template:
+        src: "../templates/{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - drupal-files-sync.service
+        - drupal-files-sync.timer
+
+    - name: Enable and start drupal-files-sync.timer
+      ansible.builtin.systemd:
+        name: drupal-files-sync.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    # --- Keepalived 2.2.8 Active-Passive VRRP + 3-Layer Health Check ---
+    - name: Deploy /usr/local/bin/check_drupal.sh
+      ansible.builtin.template:
+        src: ../templates/check_drupal.sh.j2
+        dest: /usr/local/bin/check_drupal.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Apply SELinux label to Keepalived scripts if keepalived_unconfined_script_exec_t exists
+      ansible.builtin.shell: |
+        for f in /usr/local/bin/check_drupal.sh /usr/local/bin/sync_drupal_files.sh; do
+          semanage fcontext -a -t keepalived_unconfined_script_exec_t "$f" 2>/dev/null || true
+          restorecon -v "$f" >/dev/null 2>&1 || true
+        done
+      changed_when: false
+
+    - name: Deploy /etc/keepalived/keepalived.conf
+      ansible.builtin.template:
+        src: ../templates/keepalived.conf.j2
+        dest: /etc/keepalived/keepalived.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "/usr/sbin/keepalived -t -f %s"
+      notify: Restart keepalived
+
+    - name: Enable and start keepalived
+      ansible.builtin.systemd:
+        name: keepalived
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart php-fpm
+      ansible.builtin.systemd:
+        name: php-fpm
+        state: restarted
+
+    - name: Restart httpd
+      ansible.builtin.systemd:
+        name: httpd
+        state: restarted
+
+    - name: Restart haproxy
+      ansible.builtin.systemd:
+        name: haproxy
+        state: restarted
+
+    - name: Restart keepalived
+      ansible.builtin.systemd:
+        name: keepalived
+        state: restarted

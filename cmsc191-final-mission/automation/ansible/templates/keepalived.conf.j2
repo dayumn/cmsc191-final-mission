@@ -1,0 +1,54 @@
+# Managed by Ansible — CMSC 191 Final Mission (Keepalived 2.2.8 Active-Passive HA-Web)
+# Deployed to: /etc/keepalived/keepalived.conf on {{ inventory_hostname }}
+
+global_defs {
+    router_id {{ inventory_hostname }}
+    enable_script_security
+    script_user root
+    vrrp_garp_master_refresh 60
+}
+
+# Multi-layer local health check (Layer 2: httpd + php-fpm | Layer 3: Drupal HTTP 200)
+# Weight -20 drops priority 101 -> 81 (< peer 100) after 2 consecutive failures (4s).
+vrrp_script chk_drupal {
+    script "/usr/local/bin/check_drupal.sh"
+    interval 2
+    timeout 3
+    weight -20
+    fall 2
+    rise 2
+}
+
+vrrp_instance {{ vrrp_instance_name }} {
+{% if vrrp_nopreempt %}
+    # Both nodes start in BACKUP when nopreempt is enabled; initial VRRP election
+    # promotes web1 (priority 101 > 100) to MASTER. When web1 recovers after an
+    # outage, web2 retains the VIP (no flapping / zero second interruption) and
+    # syncs outage-window file uploads back to web1 within 5 seconds.
+    state BACKUP
+    nopreempt
+{% else %}
+    state {{ 'MASTER' if keepalived_priority | int > 100 else 'BACKUP' }}
+{% endif %}
+    interface {{ bridged_interface }}
+    virtual_router_id {{ vrrp_router_id }}
+    priority {{ keepalived_priority }}
+    advert_int {{ vrrp_advert_int }}
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ vrrp_auth_pass[:8] }}
+    }
+
+    virtual_ipaddress {
+        {{ ha_vip_cidr }} dev {{ bridged_interface }}
+    }
+
+    track_script {
+        chk_drupal
+    }
+
+    notify_master "/usr/local/bin/sync_drupal_files.sh --notify master"
+    notify_backup "/usr/local/bin/sync_drupal_files.sh --notify backup"
+    notify_fault  "/usr/local/bin/sync_drupal_files.sh --notify fault"
+}

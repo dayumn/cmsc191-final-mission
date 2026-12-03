@@ -1,0 +1,50 @@
+# Managed by Ansible — CMSC 191 Final Mission (HAProxy 3.0.31 Local DB Router)
+# Deployed to: /etc/haproxy/haproxy.cfg on jlpena1-web1 & jlpena1-web2
+
+global
+    log         127.0.0.1 local2
+    chroot      /var/lib/haproxy
+    pidfile     /var/run/haproxy.pid
+    maxconn     1024
+    user        haproxy
+    group       haproxy
+    daemon
+    stats socket /var/lib/haproxy/stats
+
+defaults
+    log                     global
+    mode                    tcp
+    option                  tcplog
+    option                  dontlognull
+    retries                 3
+    timeout connect         5s
+    timeout client          60s
+    timeout server          60s
+    timeout check           3s
+
+# Local-only HAProxy Statistics & Health Dashboard (127.0.0.1:8404/stats)
+listen stats
+    bind {{ haproxy_stats_bind }}:{{ haproxy_stats_port }}
+    mode http
+    stats enable
+    stats uri /stats
+    stats refresh 5s
+    stats show-node
+
+# Drupal 11.4.14 Local Database Endpoint -> 3-Node MariaDB Galera Cluster
+# Active-Backup Write Routing:
+#   - db1 handles all traffic while Synced (eliminates Galera multi-writer
+#     optimistic locking deadlocks on Drupal cache/semaphore tables).
+#   - db2 and db3 act as immediate hot-standby failover targets (<4s failover).
+#   - on-marked-down shutdown-sessions tears down stale sockets immediately.
+listen galera_cluster
+    bind {{ haproxy_mysql_bind }}:{{ haproxy_mysql_port }}
+    mode tcp
+    balance first
+    option httpchk GET /
+    http-check expect status 200
+    default-server port {{ galera_healthcheck_port }} inter 2s fastinter 1s downinter 2s fall 2 rise 2 on-marked-down shutdown-sessions
+{% for node in galera_nodes %}
+    server {{ node.name }} {{ node.ip }}:3306 check{% if node.haproxy_role == 'backup' %} backup{% endif %}
+
+{% endfor %}

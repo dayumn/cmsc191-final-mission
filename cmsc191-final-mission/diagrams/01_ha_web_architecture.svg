@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-label="HA-Web Active-Passive Architecture for Drupal 11.4.14">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 13px; fill: #475569; }
+      .zone-label { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+      .box-title { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .box-sub { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11.5px; fill: #334155; }
+      .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 11px; fill: #1e293b; }
+      .mono-bold { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .badge { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 10.5px; font-weight: 700; fill: #ffffff; }
+      .edge-label { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11px; font-weight: 600; fill: #1e293b; }
+      .note-text { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 11px; fill: #334155; }
+    </style>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect class="bg" width="1280" height="820"/>
+  <rect x="20" y="18" width="1240" height="784" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="44" y="54" class="title">Figure 1. Active-Passive HA-Web Architecture — Drupal 11.4.14 on Fedora Server 44</text>
+  <text x="44" y="76" class="subtitle">CMSC 191 Final Mission (jlpena1) • Oracle VirtualBox on overlord08 (10.0.9.8) • Keepalived VRRP (VRID 59, nopreempt) + Active-Master rsync + Local HAProxy</text>
+  <line x1="44" y1="90" x2="1236" y2="90" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Top Zone: Client / ICS Bridged Network -->
+  <rect x="44" y="106" width="1192" height="118" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="60" y="126" class="zone-label" fill="#1d4ed8">ICS Lab Bridged Network (10.0.9.0/24 • Host NIC: enp3s0 → Guest NIC 1: enp0s3)</text>
+
+  <!-- work01 Client Box -->
+  <rect x="74" y="140" width="270" height="68" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="90" y="162" class="box-title">work01 (Ubuntu Lab Workstation)</text>
+  <text x="90" y="180" class="box-sub">Browser Client &amp; SSH Admin Terminal</text>
+  <text x="90" y="197" class="mono">GET http://10.0.9.248/  |  SSH → web1/web2</text>
+
+  <!-- Floating VIP Pill -->
+  <rect x="466" y="138" width="348" height="72" rx="8" fill="#1e3a8a" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="488" y="161" class="box-title" fill="#ffffff">Floating Service Entry Point (Keepalived VIP)</text>
+  <text x="488" y="182" class="mono-bold" fill="#93c5fd">VIP: 10.0.9.248/24  •  VRRP Instance: VI_DRUPAL</text>
+  <text x="488" y="199" class="mono" fill="#e0f2fe">VRID: 59 | advert_int: 1s | Auth: PASS | nopreempt</text>
+
+  <!-- Lab DNF Mirror Box -->
+  <rect x="928" y="140" width="286" height="68" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="944" y="162" class="box-title">ICS Local DNF Repository</text>
+  <text x="944" y="180" class="mono">http://10.0.9.18/fedora/updates/44/</text>
+  <text x="944" y="197" class="box-sub">httpd, php 8.5, keepalived, haproxy, ansible-core</text>
+
+  <!-- Client to VIP arrow -->
+  <line x1="344" y1="174" x2="458" y2="174" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+  <text x="364" y="165" class="edge-label" fill="#1d4ed8">HTTP :80</text>
+
+  <!-- Host VirtualBox Container -->
+  <rect x="44" y="246" width="1192" height="398" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="60" y="266" class="zone-label" fill="#334155">VirtualBox Hypervisor Host: overlord08 (10.0.9.8 • 12 Threads / 15 GiB RAM) — Web Tier VMs</text>
+
+  <!-- VIP to Web1 (Active Path) -->
+  <path d="M 590 210 L 590 232 L 320 232 L 320 284" fill="none" stroke="#1d4ed8" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <rect x="336" y="220" width="178" height="20" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1"/>
+  <text x="346" y="234" class="edge-label" fill="#1e40af">ACTIVE VIP Ownership (enp0s3)</text>
+
+  <!-- VIP to Web2 (Failover Standby Path) -->
+  <path d="M 690 210 L 690 232 L 960 232 L 960 284" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="7,5" marker-end="url(#arrow-slate)"/>
+  <rect x="756" y="220" width="186" height="20" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+  <text x="765" y="234" class="edge-label" fill="#475569">Failover VIP Takeover (&lt;4s)</text>
+
+  <!-- WEB 1 CARD -->
+  <rect x="66" y="286" width="516" height="338" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="2.2"/>
+  <rect x="66" y="286" width="516" height="36" rx="8" fill="#1d4ed8"/>
+  <rect x="66" y="310" width="516" height="12" fill="#1d4ed8"/>
+  <text x="82" y="309" class="box-title" fill="#ffffff">jlpena1_drupal_web1  (Host: jlpena1-web1)</text>
+  <rect x="424" y="294" width="144" height="20" rx="10" fill="#10b981"/>
+  <text x="440" y="308" class="badge">ACTIVE MASTER (P:101)</text>
+
+  <text x="82" y="341" class="mono">Resources: 2048 MB RAM / 2 vCPU  |  Ansible Control Node (ansible-core 2.20.7)</text>
+  <text x="82" y="357" class="mono">enp0s3 (Bridged): 10.0.9.x/24 + VIP 10.0.9.248/24  |  enp0s8: 192.168.10.11/24</text>
+
+  <!-- Web1 Internal Components -->
+  <rect x="82" y="370" width="234" height="84" rx="6" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.3"/>
+  <text x="94" y="390" class="box-title">Apache httpd + PHP-FPM 8.5</text>
+  <text x="94" y="408" class="mono">Listen :80 | AllowOverride All</text>
+  <text x="94" y="424" class="mono">DocRoot: /var/www/drupal</text>
+  <text x="94" y="440" class="mono">SELinux: Enforcing (httpd_can_net...)</text>
+
+  <rect x="330" y="370" width="236" height="84" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="342" y="390" class="box-title">Keepalived 2.2.8 + Health Check</text>
+  <text x="342" y="408" class="mono">check_drupal.sh (every 2s, wt -20)</text>
+  <text x="342" y="424" class="mono">L1: VRRP | L2: pidof httpd+php-fpm</text>
+  <text x="342" y="440" class="mono">L3: curl 127.0.0.1/user/login = 200</text>
+
+  <rect x="82" y="468" width="234" height="72" rx="6" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.3"/>
+  <text x="94" y="488" class="box-title">Drupal 11.4.14 App &amp; State</text>
+  <text x="94" y="505" class="mono">Identical hash_salt + settings.php</text>
+  <text x="94" y="520" class="mono">Uploads: sites/default/files/</text>
+  <text x="94" y="534" class="mono">Sessions/Content → Galera DB</text>
+
+  <rect x="330" y="468" width="236" height="72" rx="6" fill="#ecfdf5" stroke="#34d399" stroke-width="1.3"/>
+  <text x="342" y="488" class="box-title">Local HAProxy 3.0.31 DB Router</text>
+  <text x="342" y="505" class="mono">Bind: 127.0.0.1:3306 (MySQL TCP)</text>
+  <text x="342" y="520" class="mono">Stats: 127.0.0.1:8404/stats</text>
+  <text x="342" y="534" class="mono">Probe: HTTP GET :9200 (Synced)</text>
+
+  <rect x="82" y="552" width="484" height="58" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="94" y="571" class="box-title">Off-Node Backup Archive &amp; Sync Timer</text>
+  <text x="94" y="588" class="mono">• /var/backups/drupal-db/ (gzipped dumps + .sha256 pulled from db3)</text>
+  <text x="94" y="603" class="mono">• drupal-files-sync.timer (5s): pushes ONLY while holding VIP 10.0.9.248</text>
+
+  <!-- WEB 2 CARD -->
+  <rect x="698" y="286" width="516" height="338" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+  <rect x="698" y="286" width="516" height="36" rx="8" fill="#475569"/>
+  <rect x="698" y="310" width="516" height="12" fill="#475569"/>
+  <text x="714" y="309" class="box-title" fill="#ffffff">jlpena1_drupal_web2  (Host: jlpena1-web2)</text>
+  <rect x="1056" y="294" width="144" height="20" rx="10" fill="#64748b"/>
+  <text x="1069" y="308" class="badge">STANDBY BACKUP (P:100)</text>
+
+  <text x="714" y="341" class="mono">Resources: 2048 MB RAM / 2 vCPU  |  Ansible Managed Web Node</text>
+  <text x="714" y="357" class="mono">enp0s3 (Bridged): 10.0.9.y/24 (VIP on failover)  |  enp0s8: 192.168.10.12/24</text>
+
+  <!-- Web2 Internal Components -->
+  <rect x="714" y="370" width="234" height="84" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="726" y="390" class="box-title">Apache httpd + PHP-FPM 8.5</text>
+  <text x="726" y="408" class="mono">Listen :80 | AllowOverride All</text>
+  <text x="726" y="424" class="mono">DocRoot: /var/www/drupal</text>
+  <text x="726" y="440" class="mono">SELinux: Enforcing (Identical)</text>
+
+  <rect x="962" y="370" width="236" height="84" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="974" y="390" class="box-title">Keepalived 2.2.8 + Health Check</text>
+  <text x="974" y="408" class="mono">check_drupal.sh (every 2s, wt -20)</text>
+  <text x="974" y="424" class="mono">Monitors VRRP + local stack</text>
+  <text x="974" y="440" class="mono">nopreempt: retains VIP on recovery</text>
+
+  <rect x="714" y="468" width="234" height="72" rx="6" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.3"/>
+  <text x="726" y="488" class="box-title">Drupal 11.4.14 App &amp; State</text>
+  <text x="726" y="505" class="mono">Identical hash_salt + settings.php</text>
+  <text x="726" y="520" class="mono">Uploads: synced from MASTER</text>
+  <text x="726" y="534" class="mono">Excludes local files/php/ Twig cache</text>
+
+  <rect x="962" y="468" width="236" height="72" rx="6" fill="#ecfdf5" stroke="#34d399" stroke-width="1.3"/>
+  <text x="974" y="488" class="box-title">Local HAProxy 3.0.31 DB Router</text>
+  <text x="974" y="505" class="mono">Bind: 127.0.0.1:3306 (MySQL TCP)</text>
+  <text x="974" y="520" class="mono">Stats: 127.0.0.1:8404/stats</text>
+  <text x="974" y="534" class="mono">Probe: HTTP GET :9200 (Synced)</text>
+
+  <rect x="714" y="552" width="484" height="58" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="726" y="571" class="box-title">Bi-Directional Active-Master Sync Safety</text>
+  <text x="726" y="588" class="mono">• Passive while BACKUP (receives rsync from web1)</text>
+  <text x="726" y="603" class="mono">• Becomes push source when holding VIP → syncs new uploads back to web1</text>
+
+  <!-- Inter-web arrows: VRRP and Rsync -->
+  <line x1="582" y1="406" x2="698" y2="406" stroke="#b45309" stroke-width="2.2" marker-start="url(#arrow-amber)" marker-end="url(#arrow-amber)"/>
+  <rect x="593" y="382" width="94" height="34" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+  <text x="603" y="396" class="edge-label" fill="#92400e">VRRP (IP 112)</text>
+  <text x="604" y="410" class="mono" fill="#92400e">224.0.0.18</text>
+
+  <line x1="582" y1="508" x2="698" y2="508" stroke="#6d28d9" stroke-width="2.2" marker-end="url(#arrow-purple)"/>
+  <rect x="591" y="484" width="98" height="36" rx="4" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="599" y="499" class="edge-label" fill="#5b21b6">SSH rsync (5s)</text>
+  <text x="601" y="513" class="mono" fill="#5b21b6">files/ (enp0s8)</text>
+
+  <!-- Bottom Zone: Private Internal Network & Galera Tier -->
+  <rect x="44" y="662" width="1192" height="122" rx="8" fill="#ecfdf5" stroke="#34d399" stroke-width="1.8"/>
+  <text x="60" y="683" class="zone-label" fill="#047857">Isolated VirtualBox Internal Network: drupal-private-jlpena1 (192.168.10.0/24 • Guest NIC 2: enp0s8 • Zero Bridged Exposure on DBs)</text>
+
+  <!-- Arrows from HAProxy on web1 & web2 down to Galera -->
+  <line x1="448" y1="540" x2="448" y2="695" stroke="#047857" stroke-width="2.2" marker-end="url(#arrow-emerald)"/>
+  <line x1="1080" y1="540" x2="1080" y2="695" stroke="#047857" stroke-width="2.2" stroke-dasharray="6,4" marker-end="url(#arrow-emerald)"/>
+  <rect x="330" y="630" width="234" height="22" rx="4" fill="#d1fae5" stroke="#059669" stroke-width="1"/>
+  <text x="338" y="645" class="edge-label" fill="#065f46">SQL :3306 &amp; Probe :9200 (192.168.10.x)</text>
+
+  <!-- Galera Cluster Summary Strip -->
+  <rect x="74" y="698" width="1132" height="72" rx="6" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+  <text x="94" y="720" class="box-title" fill="#065f46">3-Node MariaDB 11.8.8 Galera 26.4.27 Synchronous HA-DB Cluster (See Figure 2 for Full Topology)</text>
+  <text x="94" y="739" class="mono">db1: 192.168.10.21 (Primary Write Target)  ◄═Galera 4567/4568/4444═►  db2: 192.168.10.22 (Backup 1)  ◄══►  db3: 192.168.10.23 (Backup 2 + Backup Dump Host)</text>
+  <text x="94" y="758" class="note-text">Design Rationale: Sessions &amp; content live in Galera (auto-HA); uploaded files sync via web-to-web SSH rsync — NOT NFS on a DB node — so a DB crash never hangs web filesystem I/O.</text>
+</svg>

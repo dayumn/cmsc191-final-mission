@@ -1,0 +1,247 @@
+---
+# =============================================================================
+# 01_deploy_galera_db.yml — 3-Node MariaDB 11.8.8 + Galera 26.4.27 Deployment
+# CMSC 191 Final Mission (Bonus B + Bonus C: Advanced HA-DB)
+#
+# Installs MariaDB + Galera, configures firewalld rich rules & SELinux ports,
+# deploys 60-galera.cnf, bootstraps db1, joins db2 & db3, hardens MariaDB,
+# creates least-privilege accounts, and activates the HTTP :9200 health daemon.
+# =============================================================================
+- name: Phase 1A — Install MariaDB 11.8.8 + Galera packages, SELinux & Firewalld
+  hosts: db_nodes
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Install MariaDB, Galera, rsync SST, and SELinux management tools
+      ansible.builtin.dnf:
+        name:
+          - mariadb-server
+          - mariadb-server-galera
+          - galera
+          - rsync
+          - lsof
+          - socat
+          - policycoreutils-python-utils
+          - python3
+          - firewalld
+        state: present
+
+    - name: Ensure firewalld is enabled and running
+      ansible.builtin.systemd:
+        name: firewalld
+        enabled: true
+        state: started
+
+    - name: Configure firewalld rich rules for SQL (3306), Health Probe (9200), and SSH (22) from web nodes only
+      ansible.builtin.command: >
+        firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="{{ item.0.ip }}/32" port protocol="tcp" port="{{ item.1 }}" accept'
+      loop: "{{ web_nodes_list | product([3306, galera_healthcheck_port, 22]) | list }}"
+      register: fw_web_rules
+      changed_when: "'ALREADY_ENABLED' not in fw_web_rules.stderr"
+
+    - name: Configure firewalld rich rules for Galera inter-node replication ports (4567/tcp, 4567/udp, 4568/tcp, 4444/tcp)
+      ansible.builtin.command: >
+        firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="{{ item.0.ip }}/32" port protocol="{{ item.1.proto }}" port="{{ item.1.port }}" accept'
+      loop: >-
+        {{ galera_nodes | product([
+          {'port': 4567, 'proto': 'tcp'},
+          {'port': 4567, 'proto': 'udp'},
+          {'port': 4568, 'proto': 'tcp'},
+          {'port': 4444, 'proto': 'tcp'}
+        ]) | list }}
+      register: fw_galera_rules
+      changed_when: "'ALREADY_ENABLED' not in fw_galera_rules.stderr"
+
+    - name: Reload firewalld to activate DB security rules
+      ansible.builtin.command: firewall-cmd --reload
+      changed_when: true
+
+    - name: Label Galera ports in SELinux (mysqld_port_t) without disabling SELinux
+      ansible.builtin.shell: |
+        set -euo pipefail
+        if semanage port -l | grep -E "^mysqld_port_t\s+{{ item.proto }}\s+.*\b{{ item.port }}\b" >/dev/null; then
+          echo "UNCHANGED"
+        else
+          semanage port -a -t mysqld_port_t -p {{ item.proto }} {{ item.port }} 2>/dev/null || \
+          semanage port -m -t mysqld_port_t -p {{ item.proto }} {{ item.port }}
+          echo "CHANGED"
+        fi
+      loop:
+        - { port: 4567, proto: tcp }
+        - { port: 4567, proto: udp }
+        - { port: 4568, proto: tcp }
+        - { port: 4444, proto: tcp }
+      register: selinux_ports
+      changed_when: "'CHANGED' in selinux_ports.stdout"
+
+    - name: Enable SELinux boolean mysql_connect_any (if defined in policy)
+      ansible.builtin.shell: |
+        if getsebool mysql_connect_any >/dev/null 2>&1; then
+          if [[ "$(getsebool mysql_connect_any | awk '{print $3}')" != "on" ]]; then
+            setsebool -P mysql_connect_any 1
+            echo "CHANGED"
+          fi
+        fi
+      register: selinux_mysql_bool
+      changed_when: "'CHANGED' in selinux_mysql_bool.stdout"
+
+    - name: Deploy /etc/my.cnf.d/60-galera.cnf
+      ansible.builtin.template:
+        src: ../templates/galera.cnf.j2
+        dest: /etc/my.cnf.d/60-galera.cnf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable mariadb service on boot (started in bootstrap/join order below)
+      ansible.builtin.systemd:
+        name: mariadb
+        enabled: true
+
+- name: Phase 1B — Bootstrap Galera Primary Seed Node (jlpena1-db1)
+  hosts: galera_bootstrap
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Check if MariaDB is already active and Synced on db1
+      ansible.builtin.command: mariadb -N -B -e "SHOW STATUS LIKE 'wsrep_local_state';"
+      register: db1_state
+      failed_when: false
+      changed_when: false
+
+    - name: Bootstrap new Galera cluster on db1 (galera_new_cluster)
+      when: db1_state.rc != 0 or ('4' not in db1_state.stdout)
+      block:
+        - name: Ensure mariadb is stopped cleanly before bootstrap
+          ansible.builtin.systemd:
+            name: mariadb
+            state: stopped
+
+        - name: Run galera_new_cluster on db1
+          ansible.builtin.command: galera_new_cluster
+          changed_when: true
+
+        - name: Wait until db1 reports wsrep_local_state = 4 (Synced)
+          ansible.builtin.command: mariadb -N -B -e "SHOW STATUS LIKE 'wsrep_local_state';"
+          register: db1_boot_check
+          retries: 15
+          delay: 2
+          until: db1_boot_check.rc == 0 and ('4' in db1_boot_check.stdout)
+          changed_when: false
+
+- name: Phase 1C — Join Galera Nodes 2 and 3 Sequentially (db2 -> db3)
+  hosts: galera_joiners
+  become: true
+  serial: 1
+  gather_facts: false
+
+  tasks:
+    - name: Check if node is already active and Synced
+      ansible.builtin.command: mariadb -N -B -e "SHOW STATUS LIKE 'wsrep_local_state';"
+      register: joiner_state
+      failed_when: false
+      changed_when: false
+
+    - name: Start MariaDB to trigger Galera SST/IST join
+      when: joiner_state.rc != 0 or ('4' not in joiner_state.stdout)
+      ansible.builtin.systemd:
+        name: mariadb
+        state: started
+
+    - name: Wait for node to reach wsrep_local_state = 4 (Synced) and Primary status
+      ansible.builtin.command: >
+        mariadb -N -B -e "SHOW STATUS WHERE Variable_name IN ('wsrep_local_state','wsrep_cluster_status');"
+      register: join_verify
+      retries: 30
+      delay: 3
+      until: join_verify.rc == 0 and ('4' in join_verify.stdout) and ('Primary' in join_verify.stdout)
+      changed_when: false
+
+- name: Phase 1D — Harden MariaDB, Create Drupal DB & Least-Privilege Accounts (replicates to all 3 nodes)
+  hosts: galera_bootstrap
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Execute idempotent MariaDB hardening and account initialization SQL
+      ansible.builtin.shell: |
+        mariadb <<'EOSQL'
+        -- Remove anonymous users and test database (equivalent to mariadb-secure-installation)
+        DELETE FROM mysql.global_priv WHERE User='';
+        DROP DATABASE IF EXISTS test;
+        DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
+
+        -- Create Drupal 11.4.14 database with utf8mb4_unicode_ci
+        CREATE DATABASE IF NOT EXISTS `{{ drupal_db_name }}`
+          CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+        -- Least-privilege application accounts restricted strictly to web1 & web2 private IPs (NEVER '%')
+        {% for web in web_nodes_list %}
+        CREATE USER IF NOT EXISTS '{{ drupal_db_user }}'@'{{ web.ip }}' IDENTIFIED BY '{{ drupal_db_password }}';
+        ALTER USER '{{ drupal_db_user }}'@'{{ web.ip }}' IDENTIFIED BY '{{ drupal_db_password }}';
+        GRANT ALL PRIVILEGES ON `{{ drupal_db_name }}`.* TO '{{ drupal_db_user }}'@'{{ web.ip }}';
+        {% endfor %}
+
+        -- Minimal health-check user for local galera_healthcheck.py Unix socket probe
+        CREATE USER IF NOT EXISTS '{{ haproxy_check_user }}'@'localhost' IDENTIFIED VIA unix_socket;
+        GRANT USAGE ON *.* TO '{{ haproxy_check_user }}'@'localhost';
+
+        -- Dedicated logical backup user for db3 mariadb-dump
+        CREATE USER IF NOT EXISTS '{{ drupal_backup_user }}'@'localhost' IDENTIFIED BY '{{ drupal_backup_password }}';
+        ALTER USER '{{ drupal_backup_user }}'@'localhost' IDENTIFIED BY '{{ drupal_backup_password }}';
+        GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT ON `{{ drupal_db_name }}`.* TO '{{ drupal_backup_user }}'@'localhost';
+        GRANT PROCESS, RELOAD ON *.* TO '{{ drupal_backup_user }}'@'localhost';
+
+        FLUSH PRIVILEGES;
+        EOSQL
+      no_log: true
+      changed_when: true
+
+    - name: Verify Galera cluster size equals 3
+      ansible.builtin.command: mariadb -N -B -e "SHOW STATUS LIKE 'wsrep_cluster_size';"
+      register: cluster_size_check
+      changed_when: false
+      failed_when: "'3' not in cluster_size_check.stdout"
+
+- name: Phase 1E — Deploy Galera-Aware HTTP Health Check Daemon (:9200) on all DB nodes
+  hosts: db_nodes
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Deploy /usr/local/bin/galera_healthcheck.py
+      ansible.builtin.template:
+        src: ../templates/galera_healthcheck.py.j2
+        dest: /usr/local/bin/galera_healthcheck.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy /etc/systemd/system/galera-healthcheck.service
+      ansible.builtin.template:
+        src: ../templates/galera-healthcheck.service.j2
+        dest: /etc/systemd/system/galera-healthcheck.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Reload systemd and enable galera-healthcheck.service
+      ansible.builtin.systemd:
+        name: galera-healthcheck
+        daemon_reload: true
+        enabled: true
+        state: restarted
+
+    - name: Verify local HTTP :9200 probe returns HTTP 200 Synced
+      ansible.builtin.command: "curl -fsS http://{{ private_ip }}:{{ galera_healthcheck_port }}/"
+      register: hc_resp
+      retries: 5
+      delay: 2
+      until: hc_resp.rc == 0
+      changed_when: false
+
+    - name: Print Galera health probe output
+      ansible.builtin.debug:
+        msg: "{{ hc_resp.stdout.strip() }}"

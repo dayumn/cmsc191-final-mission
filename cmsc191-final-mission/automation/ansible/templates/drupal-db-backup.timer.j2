@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Automated MariaDB Galera Off-Node Backup Timer
+
+[Timer]
+OnCalendar={{ backup_schedule_oncalendar }}
+Persistent=true
+RandomizedDelaySec=120
+Unit=drupal-db-backup.service
+
+[Install]
+WantedBy=timers.target

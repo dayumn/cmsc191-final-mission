@@ -1,0 +1,39 @@
+<?php
+/**
+ * Managed by Ansible — CMSC 191 Final Mission (Drupal 11.4.14 HA Settings)
+ * Deployed to: {{ drupal_web_root }}/sites/default/settings.local.php
+ * Included at the end of sites/default/settings.php on BOTH web1 and web2.
+ */
+
+// 1. Local HAProxy 3.0.31 Database Endpoint -> 3-Node MariaDB 11.8 Galera Cluster
+$databases['default']['default'] = [
+  'database' => '{{ drupal_db_name }}',
+  'username' => '{{ drupal_db_user }}',
+  'password' => '{{ drupal_db_password }}',
+  'prefix' => '',
+  'host' => '{{ haproxy_mysql_bind }}',
+  'port' => '{{ haproxy_mysql_port }}',
+  'isolation_level' => 'READ COMMITTED',
+  'driver' => 'mysql',
+  'namespace' => 'Drupal\\mysql\\Driver\\Database\\mysql',
+  'autoload' => 'core/modules/mysql/src/Driver/Database/mysql/',
+  'init_commands' => [
+    'isolation_level' => 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED',
+  ],
+];
+
+// 2. Shared Cryptographic Hash Salt (MUST match identically on web1 & web2
+//    so user sessions, login cookies, and CSRF form tokens survive VIP failover)
+$settings['hash_salt'] = '{{ drupal_hash_salt }}';
+
+// 3. Trusted Host Patterns (VIP + Local Health Probes + Direct Lab Diagnostics)
+$settings['trusted_host_patterns'] = [
+  '^{{ ha_vip | replace(".", "\\.") }}$',
+  '^127\.0\.0\.1$',
+  '^localhost$',
+  '^10\.0\.9\.\d+$',
+];
+
+// 4. Dedicated Private Files & Config Sync Paths
+$settings['file_private_path'] = '{{ drupal_private_files_dir }}';
+$settings['config_sync_directory'] = '{{ drupal_config_sync_dir }}';

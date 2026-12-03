@@ -1,0 +1,17 @@
+[Unit]
+Description=Automated MariaDB Galera Off-Node Backup (Drupal 11.4.14)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment="BACKUP_DIR={{ backup_local_dir }}"
+Environment="OFFNODE_HOST={{ backup_offnode_host }}"
+Environment="OFFNODE_USER={{ backup_offnode_user }}"
+Environment="OFFNODE_DIR={{ backup_offnode_dir }}"
+Environment="DB_NAME={{ drupal_db_name }}"
+Environment="DB_USER={{ drupal_backup_user }}"
+Environment="RETENTION_DAYS={{ backup_retention_days }}"
+ExecStart=/usr/local/bin/backup_drupal_db.sh
+Nice=15
+IOSchedulingClass=best-effort

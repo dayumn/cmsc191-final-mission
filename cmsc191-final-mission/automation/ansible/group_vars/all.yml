@@ -1,0 +1,80 @@
+---
+# =============================================================================
+# CMSC 191 Final Mission — Global Parameterized Variables
+# Single Source of Truth for HA-Web (Drupal 11.4.14) + HA-DB (MariaDB 11.8 Galera)
+#
+# SECURITY NOTE:
+#   Never commit real production/lab passwords into Git or lab reports.
+#   Override the CHANGE_ME_* values via Ansible Vault (`group_vars/vault.yml`)
+#   or an ignored local `-e @/root/secrets.yml` file at execution time.
+# =============================================================================
+
+# --- Cluster & Network Topology ---
+cluster_user_prefix: "jlpena1"
+private_network_cidr: "192.168.10.0/24"
+private_interface: "enp0s8"
+bridged_interface: "enp0s3"
+lab_dnf_mirror_host: "10.0.9.18"
+
+# --- Keepalived Active-Passive HA-Web ---
+ha_vip: "10.0.9.248"
+ha_vip_cidr: "10.0.9.248/24"
+vrrp_instance_name: "VI_DRUPAL"
+vrrp_router_id: 59
+vrrp_advert_int: 1
+# Non-preemptive policy prevents VIP flapping & ensures active-master rsync
+# pushes outage-window uploads back to web1 before any planned switchback.
+vrrp_nopreempt: true
+vrrp_auth_pass: "{{ vault_vrrp_auth_pass | default('CHANGE_ME_VRRP_8CHAR') }}"
+
+# --- MariaDB 11.8.8 + Galera 26.4.27 Cluster ---
+galera_cluster_name: "cmsc191_drupal_galera"
+galera_provider_path: "/usr/lib64/galera/libgalera_smm.so"
+galera_sst_method: "rsync"
+galera_gcache_size: "128M"
+galera_healthcheck_port: 9200
+galera_nodes:
+  - { name: "jlpena1-db1", ip: "192.168.10.21", haproxy_role: "primary" }
+  - { name: "jlpena1-db2", ip: "192.168.10.22", haproxy_role: "backup" }
+  - { name: "jlpena1-db3", ip: "192.168.10.23", haproxy_role: "backup" }
+
+web_nodes_list:
+  - { name: "jlpena1-web1", ip: "192.168.10.11" }
+  - { name: "jlpena1-web2", ip: "192.168.10.12" }
+
+# --- Database Names & Accounts (Least-Privilege) ---
+drupal_db_name: "drupal"
+drupal_db_user: "drupal"
+drupal_db_password: "{{ vault_drupal_db_password | default('CHANGE_ME_DRUPAL_DB_PASS') }}"
+
+mariadb_root_password: "{{ vault_mariadb_root_password | default('CHANGE_ME_DB_ROOT_PASS') }}"
+
+haproxy_check_user: "haproxy_check"
+drupal_backup_user: "drupal_backup"
+drupal_backup_password: "{{ vault_drupal_backup_password | default('CHANGE_ME_BACKUP_PASS') }}"
+
+# --- Local HAProxy 3.0.31 per Web Node ---
+haproxy_mysql_bind: "127.0.0.1"
+haproxy_mysql_port: 3306
+haproxy_stats_bind: "127.0.0.1"
+haproxy_stats_port: 8404
+
+# --- Drupal 11.4.14 Application & PHP 8.5 ---
+drupal_version: "11.4.14"
+drupal_tarball_url: "https://ftp.drupal.org/files/projects/drupal-11.4.14.tar.gz"
+drupal_local_tarball: "/root/drupal-11.4.14.tar.gz"
+drupal_root_dir: "/var/www/drupal"
+drupal_web_root: "/var/www/drupal"
+drupal_files_dir: "/var/www/drupal/sites/default/files"
+drupal_private_files_dir: "/var/www/drupal-private"
+drupal_config_sync_dir: "/var/www/drupal-config/sync"
+# MUST be identical on web1 and web2 for session & CSRF continuity across failover!
+drupal_hash_salt: "{{ vault_drupal_hash_salt | default('CHANGE_ME_SHARED_64CHAR_HASH_SALT_IDENTICAL_ON_WEB1_AND_WEB2') }}"
+
+# --- Automated Off-Node Backup Configuration ---
+backup_local_dir: "/var/backups/drupal-db"
+backup_offnode_host: "192.168.10.11"
+backup_offnode_user: "root"
+backup_offnode_dir: "/var/backups/drupal-db"
+backup_retention_days: 7
+backup_schedule_oncalendar: "*-*-* 02:00:00"

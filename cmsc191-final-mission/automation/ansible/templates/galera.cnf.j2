@@ -1,0 +1,38 @@
+# Managed by Ansible — CMSC 191 Final Mission (MariaDB 11.8.8 + Galera 26.4.27)
+# Deployed to: /etc/my.cnf.d/60-galera.cnf
+
+[mysqld]
+# Network & Identity
+bind-address = {{ private_ip }}
+port = 3306
+
+# InnoDB & Drupal 11.4.14 Mandatory Engine Settings
+default_storage_engine = InnoDB
+binlog_format = ROW
+innodb_autoinc_lock_mode = 2
+innodb_flush_log_at_trx_commit = 2
+innodb_buffer_pool_size = 512M
+# Eliminates Drupal 11 Status Report warning and minimizes InnoDB gap-lock deadlocks
+transaction-isolation = READ-COMMITTED
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+max_connections = 200
+max_allowed_packet = 64M
+
+# Galera Provider Configuration
+wsrep_on = ON
+wsrep_provider = {{ galera_provider_path }}
+wsrep_provider_options = "gcache.size={{ galera_gcache_size }};gmcast.listen_addr=tcp://{{ private_ip }}:4567"
+
+# Galera Cluster Membership
+wsrep_cluster_name = "{{ galera_cluster_name }}"
+wsrep_cluster_address = "gcomm://{{ galera_nodes | map(attribute='ip') | join(',') }}"
+
+# Galera Node Identity
+wsrep_node_name = "{{ galera_node_name }}"
+wsrep_node_address = "{{ private_ip }}"
+
+# State Snapshot Transfer (SST) & Parallel Apply
+wsrep_sst_method = {{ galera_sst_method }}
+wsrep_slave_threads = 2
+wsrep_log_conflicts = ON

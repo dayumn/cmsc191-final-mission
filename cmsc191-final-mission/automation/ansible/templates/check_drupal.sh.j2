@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# =============================================================================
+# check_drupal.sh — Three-Layer SELinux-Safe Keepalived Health Check
+# Managed by Ansible — CMSC 191 Final Mission
+#
+# Layer 1 (VM/Host failure):     Detected natively by VRRP advertisement timeout
+# Layer 2 (Daemon failure):      Checks /usr/bin/pidof httpd & php-fpm
+#                                (avoids systemctl/D-Bus SELinux AVC denials)
+# Layer 3 (Application failure): Probes http://127.0.0.1/user/login for HTTP 200
+#                                and non-fatal Drupal bootstrap response
+#
+# Exit 0 = Healthy | Exit 1 = Unhealthy (triggers Keepalived weight -20 penalty)
+# =============================================================================
+set -u
+
+# Layer 2A: Apache HTTP Server process check
+if ! /usr/bin/pidof httpd >/dev/null 2>&1; then
+  exit 1
+fi
+
+# Layer 2B: PHP-FPM 8.5 process check
+if ! /usr/bin/pidof php-fpm >/dev/null 2>&1; then
+  exit 1
+fi
+
+# Layer 3: Full Drupal 11.4.14 HTTP + PHP + DB bootstrap verification
+# Verifies HTTP 200 AND rejects Drupal's generic fatal error screen.
+TMP_BODY="/tmp/check_drupal_probe.out"
+HTTP_CODE="$(/usr/bin/curl -sS --max-time 2 -o "${TMP_BODY}" -w "%{http_code}" -H "Host: {{ ha_vip }}" "http://127.0.0.1/user/login" 2>/dev/null || echo "000")"
+
+if [[ "${HTTP_CODE}" != "200" ]]; then
+  exit 1
+fi
+
+if /usr/bin/grep -qiE "The website encountered an unexpected error|Drupal\\\\Core\\\\Database" "${TMP_BODY}" 2>/dev/null; then
+  exit 1
+fi
+
+exit 0

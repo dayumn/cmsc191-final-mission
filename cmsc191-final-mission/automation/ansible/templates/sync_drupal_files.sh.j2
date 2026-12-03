@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# =============================================================================
+# sync_drupal_files.sh — Active-Master-Gated Drupal Asset Synchronizer
+# Managed by Ansible — CMSC 191 Final Mission
+#
+# Synchronizes uploaded assets (sites/default/files/) from whichever web node
+# currently holds the Floating VIP ({{ ha_vip }}) to its standby peer over the
+# isolated private internal network ({{ private_interface }}).
+#
+# SAFETY INVARIANT:
+#   Only the active VIP holder executes rsync --delete. A recovering standby node
+#   NEVER pushes stale local files over newer uploads created during failover!
+#   Local compiled Twig/PHP caches (sites/default/files/php/) are excluded.
+# =============================================================================
+set -euo pipefail
+
+VIP="{{ ha_vip }}"
+BRIDGED_IF="{{ bridged_interface }}"
+PEER_IP="{{ peer_private_ip }}"
+SRC_DIR="{{ drupal_files_dir }}/"
+DST_DIR="{{ drupal_files_dir }}/"
+LOG_TAG="drupal-files-sync"
+MODE="${1:-timer}"
+STATE="${2:-}"
+
+log() { /usr/bin/logger -t "$LOG_TAG" "$*"; }
+
+# Handle Keepalived notify hooks cleanly
+if [[ "$MODE" == "--notify" ]]; then
+  log "Keepalived state transition -> ${STATE} on $(hostname)"
+  if [[ "$STATE" != "master" ]]; then
+    exit 0
+  fi
+fi
+
+# Gate: verify this node currently owns the Floating VIP on enp0s3
+if ! /usr/sbin/ip -4 addr show dev "$BRIDGED_IF" | /usr/bin/grep -q "${VIP}/"; then
+  exit 0
+fi
+
+# Verify local Drupal files directory exists before syncing
+if [[ ! -d "$SRC_DIR" ]]; then
+  log "WARN: ${SRC_DIR} does not exist yet; skipping sync."
+  exit 0
+fi
+
+# Verify peer is reachable over private network (fast 1s timeout)
+if ! /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no "root@${PEER_IP}" "true" >/dev/null 2>&1; then
+  log "WARN: Standby peer ${PEER_IP} unreachable; will retry on next timer tick."
+  exit 0
+fi
+
+# Push uploaded files (excluding local PHP Twig compiled cache) and fix SELinux labels
+/usr/bin/rsync -az --delete \
+  --exclude='php/' \
+  --exclude='css/' \
+  --exclude='js/' \
+  -e "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no" \
+  "$SRC_DIR" "root@${PEER_IP}:${DST_DIR}"
+
+/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no "root@${PEER_IP}" \
+  "/usr/bin/chown -R apache:apache {{ drupal_files_dir }} && /usr/sbin/restorecon -RF {{ drupal_files_dir }}" >/dev/null 2>&1 || true
+
+log "Synced ${SRC_DIR} -> ${PEER_IP}:${DST_DIR} successfully."

@@ -1,0 +1,14 @@
+[Unit]
+Description=Galera Synced/Primary HTTP Health Check Daemon (port {{ galera_healthcheck_port }})
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/galera_healthcheck.py
+Restart=always
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target

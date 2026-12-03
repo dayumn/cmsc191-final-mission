@@ -1,0 +1,8 @@
+[Unit]
+Description=Active-Master Drupal Uploaded Files Synchronizer (SSH rsync)
+After=network-online.target keepalived.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sync_drupal_files.sh
+Nice=10

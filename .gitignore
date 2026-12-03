@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+._*
+
+# Secrets & local runtime overrides (never commit!)
+secrets.yml
+*vault_pass*
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+.my.cnf*
+
+# Ansible & Python temporary files
+*.retry
+__pycache__/
+*.pyc
+.ansible/
+
+# Downloaded archives / VM disks
+*.vdi
+*.vmdk
+*.iso
+*.tar.gz
