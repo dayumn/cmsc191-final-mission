@@ -32,21 +32,22 @@ jlpena1_drupal_web1 | 10.0.9.x | 192.168.10.11 | 2048MB | 2
 - ⚠️ First run failed at `clonemedium`: `Cannot register the hard disk '/home/jlpena1/Downloads/CMSC191.vdi' ... because a hard disk '/home/jlpena1/VirtualBox VMs/jlpena1_db/jlpena1_db.vdi' with UUID {a7167436-...} already exists`.
 - Cause: golden `CMSC191.vdi` shares a disk UUID with the still-registered legacy Mission-04 DB disk. `--stop-legacy` powers it off but does not unregister it.
 - Fix applied: `VBoxManage internalcommands sethduuid "$HOME/Downloads/CMSC191.vdi"` then re-ran.
-- Script hardened (commit pending): `--rekey-base` flag + actionable error message on clone failure.
-- ⏳ Status: re-run in progress (VMs cloning/booting) — awaiting summary table.
+- Script hardened: `--rekey-base` flag + actionable error message on clone failure.
+- ✅ Status: re-run succeeded — all 5 VMs cloned, registered, and started.
+- ⚠️ Summary table showed `PENDING` for all bridged IPs: the 150s discovery window closed before the guests reported their DHCP address. Re-polling `guestproperty` returned them (see below). Not fatal.
 
 **Edge cases:**
-- Bridged IPs show `PENDING` → Guest Additions missing in base image; read IPs from each VM console.
+- Bridged IPs show `PENDING` → re-poll `guestproperty` after boot, or read IPs from each VM console.
 - `enp3s0` not the bridge → `BRIDGE_IFACE=<iface> ./01_provision_vms.sh ...`.
 - Re-run is safe: existing VMs/disks are skipped (attach guard added).
 
-**Record the 5 bridged IPs here (needed for Phase 2):**
+**Recorded bridged IPs (Phase 2 inputs):**
 ```
-WEB1_BRIDGED = 10.0.9.___
-WEB2_BRIDGED = 10.0.9.___
-DB1_BRIDGED  = 10.0.9.___
-DB2_BRIDGED  = 10.0.9.___
-DB3_BRIDGED  = 10.0.9.___
+WEB1_BRIDGED = 10.0.9.133
+WEB2_BRIDGED = 10.0.9.134
+DB1_BRIDGED  = 10.0.9.130
+DB2_BRIDGED  = 10.0.9.131
+DB3_BRIDGED  = 10.0.9.129
 ```
 
 ---
