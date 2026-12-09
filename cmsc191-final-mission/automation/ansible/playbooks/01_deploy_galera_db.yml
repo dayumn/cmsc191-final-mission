@@ -87,6 +87,16 @@
       register: selinux_mysql_bool
       changed_when: "'CHANGED' in selinux_mysql_bool.stdout"
 
+    - name: Check for Fedora's stock Galera sample config
+      ansible.builtin.stat:
+        path: /etc/my.cnf.d/galera.cnf
+      register: stock_galera_cnf
+
+    - name: Disable stock Galera sample config (forces wsrep_on=0 and bind 0.0.0.0)
+      ansible.builtin.command: mv /etc/my.cnf.d/galera.cnf /etc/my.cnf.d/galera.cnf.disabled
+      when: stock_galera_cnf.stat.exists
+      changed_when: true
+
     - name: Deploy /etc/my.cnf.d/60-galera.cnf
       ansible.builtin.template:
         src: ../templates/galera.cnf.j2
