@@ -50,6 +50,14 @@ DB2_BRIDGED  = 10.0.9.131
 DB3_BRIDGED  = 10.0.9.129
 ```
 
+**Phase 1 verification (on overlord08) — ✅ CLOSED:**
+- `runningvms` = exactly the 5 `jlpena1_drupal_*` VMs
+- legacy `jlpena1_web` / `jlpena1_web2` / `jlpena1_db` registered but **powered off**
+- `intnets` includes `drupal-private-jlpena1`
+- all 5 VMs: `nic1=bridged/enp3s0`, `nic2=intnet/drupal-private-jlpena1`
+- bridged IPs discovered; Guest Additions present (`OS/Product=Linux`, `Net/0/Name=enp0s3`)
+- ⚠️ memory: 10 GiB used / 4.8 GiB available of 15 GiB (expected with 5 VMs)
+
 ---
 
 ## Phase 2+ (pending)
