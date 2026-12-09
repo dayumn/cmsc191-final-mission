@@ -60,5 +60,12 @@ DB3_BRIDGED  = 10.0.9.129
 
 ---
 
-## Phase 2+ (pending)
-_Fill in as we go: bootstrap identity → Galera → web stack → Drupal installer → backups → detach → drills._
+## Phase 2 — Ansible control plane & identity bootstrap
+
+**Where:** overlord08 (stage) → web1 (run)
+
+- ✅ **2.1** automation staged at `/root/cmsc191-automation` (`ansible host scripts`).
+- ⚠️ Drupal tarball not pre-staged; `ftp.drupal.org/.../drupal-11.4.14.tar.gz` returns `HTTP/2 200` → download to web1 + web2.
+- ✅ **2.2** `ansible-core 2.20.7` + `sshpass` installed; root `ed25519` key trusted by web2/db1/db2/db3 (verified `ssh ... hostname` → `localhost.localdomain`, no password prompt; `.130` needed a password retry but succeeded).
+- ⏳ **2.3** `secrets.yml` + `bootstrap_hosts.ini`
+- ⏳ **2.4** Playbook 00 → verify `ansible all -m ping`
