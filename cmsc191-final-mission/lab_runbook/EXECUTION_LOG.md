@@ -77,3 +77,12 @@ DB3_BRIDGED  = 10.0.9.129
 **Where:** web1 (Ansible control), driving db1–db3 and web1/web2.
 
 - ⏳ **3.1** `ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml`
+
+**Screenshot / evidence schedule (Phase 3+):**
+- **After 3.1 (pb01):** PLAY RECAP (A3); on db1 `mariadb --version` + `rpm -q mariadb-server-galera galera` (D3); `wsrep_cluster_size/status/state` ×3 (D4); `SELECT User,Host FROM mysql.user` (D5); `firewall-cmd --list-rich-rules` + `semanage port -l | grep mysqld` (D6).
+- **After 3.2 (pb02):** PLAY RECAP; `httpd -v; php -v; php -m` + `systemctl is-active httpd php-fpm` (W3); `getenforce` + `getsebool` (W4); HAProxy `:8404/stats` (D8); `ip -4 addr show enp0s3` on both + `curl -I http://10.0.9.248/user/login` (W6).
+- **Drupal installer (browser):** install screens + `/admin/reports/status` (W5).
+- **After 3.3 (backups):** `systemctl list-timers drupal-db-backup.timer` + `sha256sum -c` on web1 (D9).
+- **Idempotency re-run pb02** (A4); **pb04 verify** (A5).
+- **Detach NIC** (D7); **drills** W8–W12, B1–B6, D10–D12 (browser + terminal).
+- Keep full logs: `ansible-playbook ... 2>&1 | tee /root/evidence/pb01.log`.
