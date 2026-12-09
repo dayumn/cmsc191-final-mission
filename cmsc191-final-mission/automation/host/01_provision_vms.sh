@@ -152,12 +152,16 @@ provision_vm() {
     VBoxManage storagectl "$vm_name" --name "SATA" --add sata --controller IntelAhci --portcount 2 --bootable on
   fi
 
-  VBoxManage storageattach "$vm_name" \
-    --storagectl "SATA" \
-    --port 0 \
-    --device 0 \
-    --type hdd \
-    --medium "$target_vdi"
+  if VBoxManage showvminfo "$vm_name" --machinereadable | grep -qF "$target_vdi"; then
+    log "Disk already attached to ${vm_name} (SATA port 0)."
+  else
+    VBoxManage storageattach "$vm_name" \
+      --storagectl "SATA" \
+      --port 0 \
+      --device 0 \
+      --type hdd \
+      --medium "$target_vdi"
+  fi
 
   log "Provisioned ${vm_name} successfully."
 }

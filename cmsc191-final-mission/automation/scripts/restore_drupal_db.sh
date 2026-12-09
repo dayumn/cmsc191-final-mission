@@ -58,7 +58,8 @@ if [[ "$AUTO_CONFIRM" != "--yes" ]]; then
   fi
 fi
 
-log "Step 4/4: Streaming verified dump into MariaDB Galera..."
+log "Step 4/4: Dropping and re-importing '${DB_NAME}' from the verified dump..."
+mariadb -e "DROP DATABASE IF EXISTS \`${DB_NAME}\`;"
 gunzip -c "$BACKUP_FILE" | mariadb
 
 TABLE_COUNT="$(mariadb -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';")"

@@ -80,19 +80,29 @@ main() {
   find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "${DB_NAME}_*.sql.gz" -o -name "${DB_NAME}_*.sql.gz.sha256" \) -mtime +"$RETENTION_DAYS" -delete
 
   # 5. Transfer dump + checksum off-node to web1 over private network (enp0s8)
+  #    Retried so a transient network blip does not discard a valid local backup.
   if [[ -n "$OFFNODE_HOST" ]]; then
-    log "Archiving off-node to ${OFFNODE_USER}@${OFFNODE_HOST}:${OFFNODE_DIR}/"
-    ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-      "${OFFNODE_USER}@${OFFNODE_HOST}" "mkdir -p '${OFFNODE_DIR}' && chmod 0700 '${OFFNODE_DIR}'"
-
-    scp -q -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-      "$DUMP_FILE" "$SHA_FILE" "${OFFNODE_USER}@${OFFNODE_HOST}:${OFFNODE_DIR}/"
-
-    # Verify checksum remotely after transfer and apply matching 7-day retention
-    ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-      "${OFFNODE_USER}@${OFFNODE_HOST}" \
-      "cd '${OFFNODE_DIR}' && sha256sum -c '$(basename "$SHA_FILE")' && find '${OFFNODE_DIR}' -maxdepth 1 -type f \( -name '${DB_NAME}_*.sql.gz' -o -name '${DB_NAME}_*.sql.gz.sha256' \) -mtime +${RETENTION_DAYS} -delete"
-    log "Off-node archive checksum verified on ${OFFNODE_HOST}."
+    local attempt archived=0
+    for attempt in 1 2 3; do
+      if ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+           "${OFFNODE_USER}@${OFFNODE_HOST}" "mkdir -p '${OFFNODE_DIR}' && chmod 0700 '${OFFNODE_DIR}'" \
+         && scp -q -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+              "$DUMP_FILE" "$SHA_FILE" "${OFFNODE_USER}@${OFFNODE_HOST}:${OFFNODE_DIR}/" \
+         && ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+              "${OFFNODE_USER}@${OFFNODE_HOST}" \
+              "cd '${OFFNODE_DIR}' && sha256sum -c '$(basename "$SHA_FILE")' && find '${OFFNODE_DIR}' -maxdepth 1 -type f \( -name '${DB_NAME}_*.sql.gz' -o -name '${DB_NAME}_*.sql.gz.sha256' \) -mtime +${RETENTION_DAYS} -delete"; then
+        archived=1
+        break
+      fi
+      log "Off-node archive attempt ${attempt}/3 failed; retrying in 5s..."
+      sleep 5
+    done
+    if (( archived == 1 )); then
+      log "Off-node archive checksum verified on ${OFFNODE_HOST}."
+    else
+      err "Off-node archive FAILED after 3 attempts. Local backup is intact: ${DUMP_FILE}"
+      : > "${BACKUP_DIR}/.archive-pending"
+    fi
   fi
 
   log "Backup complete: $(du -h "$DUMP_FILE" | awk '{print $1}') saved."
