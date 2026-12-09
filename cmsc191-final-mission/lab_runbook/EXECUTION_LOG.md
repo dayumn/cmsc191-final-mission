@@ -69,4 +69,11 @@ DB3_BRIDGED  = 10.0.9.129
 - ✅ **2.2** `ansible-core 2.20.7` + `sshpass` installed; root `ed25519` key trusted by web2/db1/db2/db3 (verified `ssh ... hostname` → `localhost.localdomain`, no password prompt; `.130` needed a password retry but succeeded).
 - ✅ **2.3** `secrets.yml` (mode 0600) + `bootstrap_hosts.ini` created; bootstrap `ansible all -m ping` = 5× pong.
 - ⚠️ **2.4** first Playbook 00 run failed: `'private_interface' is undefined` → `group_vars/` was beside neither the inventory nor the playbook, so Ansible never auto-loaded it. Follow-on: `ansible all -m ping` timed out on `192.168.10.x` because the private IPs were never configured.
-- Fix: moved `ansible/group_vars/` → `ansible/inventory/group_vars/` (repo + web1); updated doc paths. Re-running Playbook 00.
+- Fix: moved `ansible/group_vars/` → `ansible/inventory/group_vars/` (repo + web1); re-ran Playbook 00 → `failed=0 unreachable=0` on all 5, and `ansible all -m ping` = 5× pong over `192.168.10.x`. ✅ **Phase 2 CLOSED.**
+- Note: DNF mirror probe printed `rc=22` (non-fatal); `dnf` itself worked.
+
+## Phase 3 — Deploy Galera HA-DB, HA-Web stack, backups
+
+**Where:** web1 (Ansible control), driving db1–db3 and web1/web2.
+
+- ⏳ **3.1** `ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml`
