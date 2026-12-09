@@ -67,5 +67,6 @@ DB3_BRIDGED  = 10.0.9.129
 - ✅ **2.1** automation staged at `/root/cmsc191-automation` (`ansible host scripts`).
 - ⚠️ Drupal tarball not pre-staged; `ftp.drupal.org/.../drupal-11.4.14.tar.gz` returns `HTTP/2 200` → download to web1 + web2.
 - ✅ **2.2** `ansible-core 2.20.7` + `sshpass` installed; root `ed25519` key trusted by web2/db1/db2/db3 (verified `ssh ... hostname` → `localhost.localdomain`, no password prompt; `.130` needed a password retry but succeeded).
-- ⏳ **2.3** `secrets.yml` + `bootstrap_hosts.ini`
-- ⏳ **2.4** Playbook 00 → verify `ansible all -m ping`
+- ✅ **2.3** `secrets.yml` (mode 0600) + `bootstrap_hosts.ini` created; bootstrap `ansible all -m ping` = 5× pong.
+- ⚠️ **2.4** first Playbook 00 run failed: `'private_interface' is undefined` → `group_vars/` was beside neither the inventory nor the playbook, so Ansible never auto-loaded it. Follow-on: `ansible all -m ping` timed out on `192.168.10.x` because the private IPs were never configured.
+- Fix: moved `ansible/group_vars/` → `ansible/inventory/group_vars/` (repo + web1); updated doc paths. Re-running Playbook 00.

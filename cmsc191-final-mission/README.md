@@ -91,7 +91,7 @@ cmsc191-final-mission/
 │   ├── ansible/
 │   │   ├── ansible.cfg                        # Control node SSH/privilege/output defaults
 │   │   ├── inventory/hosts.ini                # Parameterized inventory (web_nodes, db_nodes, galera_bootstrap)
-│   │   ├── group_vars/all.yml                 # Single source of truth for IPs, VIP, VRID, Drupal 11.4.14, secret placeholders
+│   │   ├── inventory/group_vars/all.yml       # Single source of truth for IPs, VIP, VRID, Drupal 11.4.14, secret placeholders
 │   │   ├── playbooks/
 │   │   │   ├── 00_bootstrap_identity.yml      # Hostnames, /etc/machine-id, SSH keys, static enp0s8 IPs, /etc/hosts, DNF check
 │   │   │   ├── 01_deploy_galera_db.yml        # MariaDB 11.8 + Galera, firewalld, SELinux, bootstrap & join, healthcheck daemon

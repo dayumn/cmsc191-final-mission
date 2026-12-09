@@ -34,7 +34,7 @@ Attach each file individually:
 | `automation/host/03_cluster_power.sh` | ✅ |
 | `automation/ansible/ansible.cfg` | ✅ |
 | `automation/ansible/inventory/hosts.ini` | ✅ |
-| `automation/ansible/group_vars/all.yml` | ✅ |
+| `automation/ansible/inventory/group_vars/all.yml` | ✅ |
 | `automation/ansible/playbooks/00_bootstrap_identity.yml` | ✅ |
 | `automation/ansible/playbooks/01_deploy_galera_db.yml` | ✅ |
 | `automation/ansible/playbooks/02_deploy_ha_web.yml` | ✅ |

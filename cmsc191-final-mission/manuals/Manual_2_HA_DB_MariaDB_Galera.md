@@ -953,5 +953,5 @@ ansible-playbook -e @/root/secrets.yml playbooks/04_verify_cluster.yml
 ```
 
 ### A.3 Variables, Prerequisites, and Limitations
-- **Variables:** Driven centrally from `automation/ansible/group_vars/all.yml` (`galera_nodes`, `galera_cluster_name`, `galera_gcache_size`, `galera_healthcheck_port`, `backup_retention_days`) with secret overrides supplied via `-e @/root/secrets.yml` or Ansible Vault.
+- **Variables:** Driven centrally from `automation/ansible/inventory/group_vars/all.yml` (`galera_nodes`, `galera_cluster_name`, `galera_gcache_size`, `galera_healthcheck_port`, `backup_retention_days`) with secret overrides supplied via `-e @/root/secrets.yml` or Ansible Vault.
 - **Limitations:** Playbook `01_deploy_galera_db.yml` requires temporary bridged NICs attached on `db1`–`db3` for initial DNF package installation from `10.0.9.18`; after `02_detach_db_bridged.sh` removes NIC1, subsequent re-runs of Playbook `01`, `03`, and `04` operate purely over `192.168.10.0/24` (with packages already present).

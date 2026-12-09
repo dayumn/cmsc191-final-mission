@@ -1000,7 +1000,7 @@ To satisfy **Bonus A (+5%)**, every repetitive step in this manual is automated 
 | `automation/ansible/playbooks/04_verify_cluster.yml` | `jlpena1-web1` (`root`) | Read-only end-to-end verification (`changed=0`) across all 5 VMs |
 | `automation/scripts/fail_drill_helper.sh` | `jlpena1-web1` (`root`) | Repeatable Layer 2, Layer 3, DB, and DR failure drill runner |
 
-### A.2 Key Parameterized Variables (`automation/ansible/group_vars/all.yml`)
+### A.2 Key Parameterized Variables (`automation/ansible/inventory/group_vars/all.yml`)
 - Network & VIP: `ha_vip: "10.0.9.248"`, `vrrp_router_id: 59`, `vrrp_nopreempt: true`, `private_network_cidr: "192.168.10.0/24"`.
 - Application: `drupal_version: "11.4.14"`, `drupal_web_root: "/var/www/drupal"`, `drupal_files_dir: "/var/www/drupal/sites/default/files"`.
 - Secrets (supplied via `ansible-vault` or ignored `-e @/root/secrets.yml`, never hardcoded): `vault_vrrp_auth_pass`, `vault_drupal_db_password`, `vault_drupal_hash_salt`.

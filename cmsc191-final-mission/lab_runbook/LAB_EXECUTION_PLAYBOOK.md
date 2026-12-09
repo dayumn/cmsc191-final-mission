@@ -32,7 +32,7 @@ cmsc191-final-mission/
 └── automation/
     ├── host/        # 01_provision_vms.sh, 02_detach_db_bridged.sh, 03_cluster_power.sh
     ├── scripts/     # backup_drupal_db.sh, restore_drupal_db.sh, fail_drill_helper.sh
-    └── ansible/     # ansible.cfg, inventory/, group_vars/, playbooks/, templates/
+    └── ansible/     # ansible.cfg, playbooks/, templates/, inventory/ (hosts.ini + group_vars/)
 ```
 Verify: `ls ~/cmsc191-final-mission/automation/host`
 
