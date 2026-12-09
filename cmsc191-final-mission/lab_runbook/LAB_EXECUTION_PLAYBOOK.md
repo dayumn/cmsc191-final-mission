@@ -21,7 +21,23 @@
 
 ## Phase 1: Host Cleanup & 5-VM Provisioning on `overlord08` (T+00:00 → T+00:25)
 
-### Step 1.1 — Copy Repository to `overlord08` (from `work01`)
+### Step 1.0 — Obtain the project folder on `work01`
+Nothing is assumed to already exist. Get the folder one of these ways:
+- **From the submitted materials (authoritative):** the Automation Materials are submitted as separate files (deliverable C); place them back under the exact tree below.
+- **Or from the public repo (if reachable):** `git clone https://github.com/dayumn/cmsc191-final-mission.git` (the project is the nested `cmsc191-final-mission/`).
+
+Required layout (the playbooks' relative paths depend on it):
+```text
+cmsc191-final-mission/
+└── automation/
+    ├── host/        # 01_provision_vms.sh, 02_detach_db_bridged.sh, 03_cluster_power.sh
+    ├── scripts/     # backup_drupal_db.sh, restore_drupal_db.sh, fail_drill_helper.sh
+    └── ansible/     # ansible.cfg, inventory/, group_vars/, playbooks/, templates/
+```
+Verify: `ls ~/cmsc191-final-mission/automation/host`
+
+### Step 1.1 — Copy project folder to `overlord08` (from `work01`)
+Run from the directory that contains the project folder:
 ```bash
 scp -r cmsc191-final-mission jlpena1@10.0.9.8:~/
 ssh jlpena1@10.0.9.8
