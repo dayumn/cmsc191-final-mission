@@ -8,7 +8,7 @@ Type=simple
 ExecStart=/usr/bin/python3 /usr/local/bin/galera_healthcheck.py
 Restart=always
 RestartSec=2
-User=root
+User={{ haproxy_check_user }}
 
 [Install]
 WantedBy=multi-user.target

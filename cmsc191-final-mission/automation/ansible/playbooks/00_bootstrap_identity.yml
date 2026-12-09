@@ -61,16 +61,17 @@
         IFACE="{{ private_interface }}"
         TARGET_IP="{{ private_ip }}/24"
         CONN_NAME="$(nmcli -t -f NAME,DEVICE connection show | awk -F: -v d="$IFACE" '$2==d{print $1; exit}')"
+        STATUS_MSG=""
         if [[ -z "$CONN_NAME" ]]; then
           CONN_NAME="drupal-private"
           if ! nmcli -t -f NAME connection show | grep -qx "$CONN_NAME"; then
             nmcli connection add type ethernet ifname "$IFACE" con-name "$CONN_NAME" \
               ipv4.method manual ipv4.addresses "$TARGET_IP" ipv4.never-default yes autoconnect yes
-            echo "CREATED"
+            STATUS_MSG="CREATED"
           else
             nmcli connection modify "$CONN_NAME" connection.interface-name "$IFACE" \
               ipv4.method manual ipv4.addresses "$TARGET_IP" ipv4.never-default yes autoconnect yes
-            echo "MODIFIED"
+            STATUS_MSG="MODIFIED"
           fi
         else
           CURRENT_IP="$(nmcli -g ipv4.addresses connection show "$CONN_NAME" | tr -d ' ')"
@@ -78,12 +79,15 @@
           if [[ "$CURRENT_IP" != "$TARGET_IP" || "$CURRENT_ND" != "yes" ]]; then
             nmcli connection modify "$CONN_NAME" ipv4.method manual ipv4.addresses "$TARGET_IP" \
               ipv4.never-default yes autoconnect yes
-            echo "MODIFIED"
+            STATUS_MSG="MODIFIED"
           else
-            echo "UNCHANGED"
+            STATUS_MSG="UNCHANGED"
           fi
         fi
-        nmcli connection up "$CONN_NAME" >/dev/null
+        if [[ "$STATUS_MSG" != "UNCHANGED" ]] || ! ip -4 -o addr show dev "$IFACE" | grep -q " ${TARGET_IP%/*}/"; then
+          nmcli connection up "$CONN_NAME" >/dev/null
+        fi
+        echo "$STATUS_MSG"
       args:
         executable: /bin/bash
       register: nmcli_priv

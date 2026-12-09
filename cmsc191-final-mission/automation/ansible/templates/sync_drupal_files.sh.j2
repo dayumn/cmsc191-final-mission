@@ -25,6 +25,10 @@ STATE="${2:-}"
 
 log() { /usr/bin/logger -t "$LOG_TAG" "$*"; }
 
+# Prevent concurrent timer + Keepalived notify invocations
+exec 9>/run/drupal-files-sync.lock
+/usr/bin/flock -n 9 || exit 0
+
 # Handle Keepalived notify hooks cleanly
 if [[ "$MODE" == "--notify" ]]; then
   log "Keepalived state transition -> ${STATE} on $(hostname)"
@@ -44,21 +48,19 @@ if [[ ! -d "$SRC_DIR" ]]; then
   exit 0
 fi
 
-# Verify peer is reachable over private network (fast 1s timeout)
-if ! /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no "root@${PEER_IP}" "true" >/dev/null 2>&1; then
-  log "WARN: Standby peer ${PEER_IP} unreachable; will retry on next timer tick."
-  exit 0
-fi
-
-# Push uploaded files (excluding local PHP Twig compiled cache) and fix SELinux labels
-/usr/bin/rsync -az --delete \
+# Push uploaded files (excluding local PHP Twig compiled cache) and fix SELinux labels only when changes occur
+CHANGES="$(/usr/bin/rsync -az --delete --itemize-changes --chown=apache:apache \
   --exclude='php/' \
   --exclude='css/' \
   --exclude='js/' \
-  -e "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no" \
-  "$SRC_DIR" "root@${PEER_IP}:${DST_DIR}"
+  -e "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no" \
+  "$SRC_DIR" "root@${PEER_IP}:${DST_DIR}" 2>&1)" || {
+  log "WARN: rsync to ${PEER_IP} failed or peer unreachable; will retry on next timer tick."
+  exit 0
+}
 
-/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no "root@${PEER_IP}" \
-  "/usr/bin/chown -R apache:apache {{ drupal_files_dir }} && /usr/sbin/restorecon -RF {{ drupal_files_dir }}" >/dev/null 2>&1 || true
-
-log "Synced ${SRC_DIR} -> ${PEER_IP}:${DST_DIR} successfully."
+if [[ -n "$CHANGES" ]]; then
+  /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no "root@${PEER_IP}" \
+    "/usr/sbin/restorecon -RF {{ drupal_files_dir }}" >/dev/null 2>&1 || true
+  log "Synced ${SRC_DIR} -> ${PEER_IP}:${DST_DIR} successfully."
+fi

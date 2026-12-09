@@ -110,22 +110,20 @@ provision_vm() {
   local vm_dir="${VM_BASE_DIR}/${vm_name}"
   local target_vdi="${vm_dir}/${vm_name}.vdi"
 
-  mkdir -p "$vm_dir"
+  # 1. Register VM first (lets VirtualBox create $vm_dir cleanly without VERR_ALREADY_EXISTS)
+  if VBoxManage list vms | grep -q "\"${vm_name}\""; then
+    log "VM already registered: ${vm_name} (updating hardware parameters if powered off)"
+  else
+    log "Creating VirtualBox VM: ${vm_name} (${ram_mb} MB RAM, ${vcpus} vCPU)"
+    VBoxManage createvm --name "$vm_name" --basefolder "$VM_BASE_DIR" --ostype Fedora_64 --register
+  fi
 
-  # 1. Clone golden VDI if not already present (idempotent)
+  # 2. Clone golden VDI if not already present (idempotent)
   if [[ -f "$target_vdi" ]]; then
     log "Disk already exists for ${vm_name}: ${target_vdi} (skipping clone)"
   else
     log "Cloning golden VDI -> ${target_vdi} ..."
     VBoxManage clonemedium disk "$BASE_VDI" "$target_vdi" --format VDI
-  fi
-
-  # 2. Register VM if not already registered
-  if VBoxManage list vms | grep -q "\"${vm_name}\""; then
-    log "VM already registered: ${vm_name} (updating hardware parameters if powered off)"
-  else
-    log "Creating VirtualBox VM: ${vm_name} (${ram_mb} MB RAM, ${vcpus} vCPU)"
-    VBoxManage createvm --name "$vm_name" --ostype Fedora_64 --register
   fi
 
   if VBoxManage list runningvms | grep -q "\"${vm_name}\""; then
@@ -142,7 +140,6 @@ provision_vm() {
     --ioapic on \
     --paravirtprovider kvm \
     --rtcuseutc on \
-    --audio-enabled off \
     --nic1 bridged \
     --bridgeadapter1 "$BRIDGE_IFACE" \
     --nictype1 82540EM \
@@ -217,8 +214,8 @@ start_and_discover_ips() {
   done
   echo "================================================================================"
   echo ""
-  echo "Next step: Copy automation/ansible/ to ${USER_PREFIX}_drupal_web1 (${VM_IPS[${USER_PREFIX}_drupal_web1]:-<web1-ip>}),"
-  echo "update initial bridged IPs in inventory/hosts.ini for Playbook 00, and run Ansible."
+  echo "Next step: Copy automation/ to ${USER_PREFIX}_drupal_web1:/root/cmsc191-automation (${VM_IPS[${USER_PREFIX}_drupal_web1]:-<web1-ip>}),"
+  echo "create inventory/bootstrap_hosts.ini with the bridged IPs above, and run Playbook 00."
 }
 
 main() {

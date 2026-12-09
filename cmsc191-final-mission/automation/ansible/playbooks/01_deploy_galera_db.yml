@@ -55,6 +55,7 @@
 
     - name: Reload firewalld to activate DB security rules
       ansible.builtin.command: firewall-cmd --reload
+      when: fw_web_rules.changed or fw_galera_rules.changed
       changed_when: true
 
     - name: Label Galera ports in SELinux (mysqld_port_t) without disabling SELinux
@@ -94,9 +95,29 @@
         group: root
         mode: "0644"
 
+    - name: Ensure systemd drop-in directory exists for mariadb.service
+      ansible.builtin.file:
+        path: /etc/systemd/system/mariadb.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Wait for network-online.target before starting mariadb (prevents bind-address boot race)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/mariadb.service.d/wait-online.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          After=network-online.target
+          Wants=network-online.target
+
     - name: Enable mariadb service on boot (started in bootstrap/join order below)
       ansible.builtin.systemd:
         name: mariadb
+        daemon_reload: true
         enabled: true
 
 - name: Phase 1B — Bootstrap Galera Primary Seed Node (jlpena1-db1)
@@ -168,10 +189,10 @@
     - name: Execute idempotent MariaDB hardening and account initialization SQL
       ansible.builtin.shell: |
         mariadb <<'EOSQL'
-        -- Remove anonymous users and test database (equivalent to mariadb-secure-installation)
-        DELETE FROM mysql.global_priv WHERE User='';
+        -- Remove anonymous users and test database (Galera-replicated)
+        DROP USER IF EXISTS ''@'localhost';
+        DROP USER IF EXISTS ''@'{{ ansible_hostname }}';
         DROP DATABASE IF EXISTS test;
-        DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
 
         -- Create Drupal 11.4.14 database with utf8mb4_unicode_ci
         CREATE DATABASE IF NOT EXISTS `{{ drupal_db_name }}`
@@ -192,6 +213,7 @@
         CREATE USER IF NOT EXISTS '{{ drupal_backup_user }}'@'localhost' IDENTIFIED BY '{{ drupal_backup_password }}';
         ALTER USER '{{ drupal_backup_user }}'@'localhost' IDENTIFIED BY '{{ drupal_backup_password }}';
         GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT ON `{{ drupal_db_name }}`.* TO '{{ drupal_backup_user }}'@'localhost';
+        GRANT SELECT ON mysql.proc TO '{{ drupal_backup_user }}'@'localhost';
         GRANT PROCESS, RELOAD ON *.* TO '{{ drupal_backup_user }}'@'localhost';
 
         FLUSH PRIVILEGES;
@@ -210,7 +232,22 @@
   become: true
   gather_facts: false
 
+  handlers:
+    - name: Restart galera-healthcheck
+      ansible.builtin.systemd:
+        name: galera-healthcheck
+        daemon_reload: true
+        state: restarted
+
   tasks:
+    - name: Create dedicated unprivileged system user for galera-healthcheck (SO_PEERCRED unix_socket match)
+      ansible.builtin.user:
+        name: "{{ haproxy_check_user }}"
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+        comment: "Galera HTTP healthcheck unix_socket user"
+
     - name: Deploy /usr/local/bin/galera_healthcheck.py
       ansible.builtin.template:
         src: ../templates/galera_healthcheck.py.j2
@@ -218,6 +255,7 @@
         owner: root
         group: root
         mode: "0755"
+      notify: Restart galera-healthcheck
 
     - name: Deploy /etc/systemd/system/galera-healthcheck.service
       ansible.builtin.template:
@@ -226,13 +264,17 @@
         owner: root
         group: root
         mode: "0644"
+      notify: Restart galera-healthcheck
 
     - name: Reload systemd and enable galera-healthcheck.service
       ansible.builtin.systemd:
         name: galera-healthcheck
         daemon_reload: true
         enabled: true
-        state: restarted
+        state: started
+
+    - name: Flush handlers before probing :9200
+      ansible.builtin.meta: flush_handlers
 
     - name: Verify local HTTP :9200 probe returns HTTP 200 Synced
       ansible.builtin.command: "curl -fsS http://{{ private_ip }}:{{ galera_healthcheck_port }}/"

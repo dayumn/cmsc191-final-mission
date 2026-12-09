@@ -111,6 +111,6 @@ cmsc191-final-mission/
 For full step-by-step instructions, see [lab_runbook/LAB_EXECUTION_PLAYBOOK.md](lab_runbook/LAB_EXECUTION_PLAYBOOK.md):
 
 1. **On `overlord08` (`work02`):** Power off legacy Mission 04 VMs, then run `./automation/host/01_provision_vms.sh` to clone `CMSC191.vdi` into all 5 VMs and retrieve their initial bridged IPs.
-2. **On `jlpena1_drupal_web1` (Ansible Control Node):** Install `ansible-core`, copy `automation/ansible/` to `/root/cmsc191-ansible/`, populate secret variables (via `ansible-vault` or `vars_secrets.yml`), and execute playbooks `00` through `04`.
+2. **On `jlpena1_drupal_web1` (Ansible Control Node):** Install `ansible-core`, copy `automation/` to `/root/cmsc191-automation/`, populate secret variables (`/root/secrets.yml`), and execute playbooks `00` through `04` from `/root/cmsc191-automation/ansible/`.
 3. **On `overlord08` (`work02`):** Run `./automation/host/02_detach_db_bridged.sh` to detach temporary bridged NICs (`--nic1 none`) from `db3` → `db2` → `db1` one node at a time with zero Galera quorum loss.
 4. **Verification & Drills:** Execute `ansible-playbook playbooks/04_verify_cluster.yml` and run the controlled failure drills in `automation/scripts/fail_drill_helper.sh` while capturing all artifacts listed in [lab_runbook/EVIDENCE_CAPTURE_CHECKLIST.md](lab_runbook/EVIDENCE_CAPTURE_CHECKLIST.md).

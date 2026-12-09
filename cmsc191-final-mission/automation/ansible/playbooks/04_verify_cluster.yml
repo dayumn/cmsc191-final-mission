@@ -22,11 +22,12 @@
       register: base_audit
       changed_when: false
 
-    - name: Assert SELinux is Enforcing
+    - name: Assert SELinux is Enforcing and zero failed systemd units
       ansible.builtin.assert:
         that:
           - "'selinux=Enforcing' in base_audit.stdout"
-        fail_msg: "SELinux is NOT Enforcing on {{ inventory_hostname }}!"
+          - "'failed=0' in base_audit.stdout"
+        fail_msg: "SELinux is NOT Enforcing or failed systemd units exist on {{ inventory_hostname }}!"
 
     - name: Print base health line
       ansible.builtin.debug:

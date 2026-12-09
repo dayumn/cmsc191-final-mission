@@ -81,7 +81,6 @@ cd /root/cmsc191-automation/ansible
 cat <<EOF > /root/secrets.yml
 vault_vrrp_auth_pass: "$(openssl rand -hex 4)"
 vault_drupal_db_password: "$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9')"
-vault_mariadb_root_password: "$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9')"
 vault_drupal_backup_password: "$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9')"
 vault_drupal_hash_salt: "$(openssl rand -hex 32)"
 EOF
@@ -140,9 +139,6 @@ ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml
 
 # 2. Deploy Apache, PHP 8.5, Drupal 11.4.14, Local HAProxy 3.0.31, Keepalived 2.2.8, & 5s rsync timer
 ansible-playbook -e @/root/secrets.yml playbooks/02_deploy_ha_web.yml
-
-# 3. Configure automated daily backup timer on db3 + off-node archive on web1 + initial run
-ansible-playbook -e @/root/secrets.yml playbooks/03_configure_backups.yml
 ```
 
 ### Complete Drupal 11.4.14 Web Installer (Once!)
@@ -154,9 +150,9 @@ ansible-playbook -e @/root/secrets.yml playbooks/03_configure_backups.yml
    ```bash
    ansible web_nodes -m shell -a "chmod 444 /var/www/drupal/sites/default/settings.php && chmod 555 /var/www/drupal/sites/default"
    ```
-6. Re-run `backup_drupal_db.sh` on `db3` so your baseline backup now contains the fully installed Drupal schema & tables:
+6. Configure the automated daily backup timer on `db3` + off-node archive on `web1` and capture the initial populated baseline dump:
    ```bash
-   ssh root@192.168.10.23 "/usr/local/bin/backup_drupal_db.sh"
+   ansible-playbook -e @/root/secrets.yml playbooks/03_configure_backups.yml
    ```
 7. **Demonstrate Ansible Idempotency (Bonus A Proof):**
    ```bash
@@ -176,13 +172,13 @@ cd ~/cmsc191-final-mission/automation/host
 ```
 At each confirmation prompt (`db3` → `db2` → `db1`), confirm on `web1` that `wsrep_cluster_size = 3` and `http://10.0.9.248/` remained 100% online throughout!
 
-> **Capture Evidence:** `VBoxManage showvminfo jlpena1_drupal_db{1,2,3} | grep -E "NIC [12]:"` showing `NIC 1: disabled` + `ip -br addr` on `db1` showing only `enp0s8` (Slot **D7**).
+> **Capture Evidence:** `for vm in jlpena1_drupal_db{1,2,3}; do echo "=== $vm ==="; VBoxManage showvminfo "$vm" | grep -E "NIC [12]:"; done` showing `NIC 1: disabled` + `ip -br addr` on `db1` showing only `enp0s8` (Slot **D7**).
 
 ---
 
 ## Phase 5: Controlled Failure Simulations & Evidence Capture (T+01:35 → T+02:20)
 
-Copy `fail_drill_helper.sh` to `/usr/local/bin/` on `jlpena1-web1` (`chmod +x /usr/local/bin/fail_drill_helper.sh`).
+Playbook 02 already installed `/usr/local/bin/fail_drill_helper.sh` on `jlpena1-web1`.
 Open Firefox on `work01` with **DevTools → Network tab** visible, logged in as `jlpena1` at `http://10.0.9.248/`.
 
 1. **Create Baseline Article + Image Upload:** Create Article **"HA Continuity Verification Article"** with `test-banner.png`. Confirm `X-HA-Web-Node: jlpena1-web1` and image synced to `web2` (Slots **W6**, **W7**).

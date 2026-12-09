@@ -118,6 +118,9 @@
         enabled: true
         state: started
 
+    - name: Flush handlers so HAProxy listens on 127.0.0.1:3306 before SQL test
+      ansible.builtin.meta: flush_handlers
+
     - name: Verify local HAProxy routes SQL connections to Galera cluster
       ansible.builtin.command: >
         mariadb -h {{ haproxy_mysql_bind }} -P {{ haproxy_mysql_port }}
@@ -125,6 +128,9 @@
         -N -B -e "SELECT @@hostname, @@wsrep_node_name;"
       no_log: true
       register: haproxy_sql_test
+      retries: 5
+      delay: 2
+      until: haproxy_sql_test.rc == 0
       changed_when: false
 
     # --- Drupal 11.4.14 Extraction & Identical Configuration ---
@@ -165,12 +171,17 @@
         - "{{ drupal_private_files_dir }}"
         - "{{ drupal_config_sync_dir }}"
 
+    - name: Check whether sites/default/settings.php already exists
+      ansible.builtin.stat:
+        path: "{{ drupal_web_root }}/sites/default/settings.php"
+      register: settings_php_stat
+
     - name: Create sites/default/settings.php from default.settings.php if missing
+      when: not settings_php_stat.stat.exists
       ansible.builtin.copy:
         src: "{{ drupal_web_root }}/sites/default/default.settings.php"
         dest: "{{ drupal_web_root }}/sites/default/settings.php"
         remote_src: true
-        force: false
         owner: apache
         group: apache
         mode: "0644"
@@ -211,8 +222,11 @@
         owner: root
         group: root
         mode: "0644"
-        validate: "/usr/sbin/httpd -t -f /etc/httpd/conf/httpd.conf"
       notify: Restart httpd
+
+    - name: Validate full Apache HTTP Server configuration (httpd -t)
+      ansible.builtin.command: /usr/sbin/httpd -t
+      changed_when: false
 
     - name: Enable and start php-fpm and httpd
       ansible.builtin.systemd:
@@ -250,6 +264,14 @@
         enabled: true
         state: started
 
+    - name: Install fail_drill_helper.sh for controlled failover & DR drills
+      ansible.builtin.copy:
+        src: ../../scripts/fail_drill_helper.sh
+        dest: /usr/local/bin/fail_drill_helper.sh
+        owner: root
+        group: root
+        mode: "0755"
+
     # --- Keepalived 2.2.8 Active-Passive VRRP + 3-Layer Health Check ---
     - name: Deploy /usr/local/bin/check_drupal.sh
       ansible.builtin.template:
@@ -261,11 +283,14 @@
 
     - name: Apply SELinux label to Keepalived scripts if keepalived_unconfined_script_exec_t exists
       ansible.builtin.shell: |
-        for f in /usr/local/bin/check_drupal.sh /usr/local/bin/sync_drupal_files.sh; do
+        for f in '/usr/local/bin/check_drupal\.sh' '/usr/local/bin/sync_drupal_files\.sh'; do
           semanage fcontext -a -t keepalived_unconfined_script_exec_t "$f" 2>/dev/null || true
-          restorecon -v "$f" >/dev/null 2>&1 || true
         done
+        restorecon -v /usr/local/bin/check_drupal.sh /usr/local/bin/sync_drupal_files.sh >/dev/null 2>&1 || true
       changed_when: false
+
+    - name: Flush php-fpm and httpd handlers before starting Keepalived
+      ansible.builtin.meta: flush_handlers
 
     - name: Deploy /etc/keepalived/keepalived.conf
       ansible.builtin.template:

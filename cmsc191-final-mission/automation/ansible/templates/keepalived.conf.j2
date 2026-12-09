@@ -13,7 +13,7 @@ global_defs {
 vrrp_script chk_drupal {
     script "/usr/local/bin/check_drupal.sh"
     interval 2
-    timeout 3
+    timeout 2
     weight -20
     fall 2
     rise 2

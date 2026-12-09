@@ -47,8 +47,6 @@ drupal_db_name: "drupal"
 drupal_db_user: "drupal"
 drupal_db_password: "{{ vault_drupal_db_password | default('CHANGE_ME_DRUPAL_DB_PASS') }}"
 
-mariadb_root_password: "{{ vault_mariadb_root_password | default('CHANGE_ME_DB_ROOT_PASS') }}"
-
 haproxy_check_user: "haproxy_check"
 drupal_backup_user: "drupal_backup"
 drupal_backup_password: "{{ vault_drupal_backup_password | default('CHANGE_ME_BACKUP_PASS') }}"

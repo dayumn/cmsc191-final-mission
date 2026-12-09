@@ -24,15 +24,16 @@ if ! /usr/bin/pidof php-fpm >/dev/null 2>&1; then
 fi
 
 # Layer 3: Full Drupal 11.4.14 HTTP + PHP + DB bootstrap verification
-# Verifies HTTP 200 AND rejects Drupal's generic fatal error screen.
-TMP_BODY="/tmp/check_drupal_probe.out"
-HTTP_CODE="$(/usr/bin/curl -sS --max-time 2 -o "${TMP_BODY}" -w "%{http_code}" -H "Host: {{ ha_vip }}" "http://127.0.0.1/user/login" 2>/dev/null || echo "000")"
+# Verifies HTTP 200 AND rejects Drupal's generic fatal error screen (in-memory, no temp file).
+RESP="$(/usr/bin/curl -sS --max-time 2 -w $'\n%{http_code}' -H "Host: {{ ha_vip }}" "http://127.0.0.1/user/login" 2>/dev/null || true)"
+HTTP_CODE="${RESP##*$'\n'}"
+BODY="${RESP%$'\n'*}"
 
 if [[ "${HTTP_CODE}" != "200" ]]; then
   exit 1
 fi
 
-if /usr/bin/grep -qiE "The website encountered an unexpected error|Drupal\\\\Core\\\\Database" "${TMP_BODY}" 2>/dev/null; then
+if /usr/bin/grep -qiE "The website encountered an unexpected error|Drupal\\\\Core\\\\Database" <<<"${BODY}"; then
   exit 1
 fi
 

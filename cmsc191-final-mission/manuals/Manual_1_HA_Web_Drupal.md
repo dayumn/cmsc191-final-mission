@@ -43,6 +43,15 @@
 ### 1.1 Executive Context
 This manual establishes the authoritative, reproducible company deployment standard for building an **Active-Passive High-Availability Web Service (HA-Web)** hosting **Drupal 11.4.14** on **Fedora Server 44** inside **Oracle VirtualBox**. Any DevOps engineer can construct, validate, and operate the entire web tier from clean Fedora Server virtual machines strictly by following the procedures in this document—without oral guidance or external assumptions.
 
+> [!IMPORTANT]
+> **Master Cross-Manual Deployment Sequence (Clean VMs, Top-to-Bottom):**
+> Because HA-Web and HA-DB interact at the database, proxy, and firewall layers, follow this exact order when building manually from scratch:
+> 1. **VM & Network Bootstrap:** Manual 1 §6 (`web1`, `web2`) + Manual 2 §5 (`db1`–`db3`) + SSH key exchange (`web1 ↔ web2`, `web1 → db1..3`, `db3 → web1`).
+> 2. **HA-DB Cluster:** Manual 2 §6 + §11.1 (`firewalld`/SELinux) → Manual 2 §8 (Galera bootstrap/join) → Manual 2 §7 (DB/accounts) → Manual 2 §9 (`:9200` + HAProxy on `web1`/`web2`).
+> 3. **HA-Web Stack:** Manual 1 §7 (`httpd`) → §8 (PHP 8.5) → §15 (`firewalld` + SELinux booleans) → §14 (`check_drupal.sh`) → §12–§13 (Keepalived + VIP `10.0.9.248`).
+> 4. **Application & Sync:** Manual 1 §9 (Drupal 11.4.14 + web installer via VIP) → §10 (`rsync` timer) → §11 (sessions).
+> 5. **Isolation, Backups & Drills:** Manual 2 §11.2 (detach DB NIC1) → Manual 2 §12–§13 (backup & DR) → Manual 1 §16–§17 & Manual 2 §14–§15.
+
 ### 1.2 Deployment Objectives
 1. **Eliminate Web-Tier Single Points of Failure:** Deploy two independent, identically configured web servers (`jlpena1-web1` and `jlpena1-web2`) behind a single stable Floating Virtual IP (`10.0.9.248/24`).
 2. **Enforce Multi-Layer Failure Detection:** Automatically fail over within `< 4 seconds` across three distinct fault domains—Layer 1 (VM/host crash), Layer 2 (`httpd` or `php-fpm` daemon crash), and Layer 3 (Drupal HTTP 500 / database bootstrap failure).
@@ -198,10 +207,16 @@ rm -v /etc/ssh/ssh_host_*_key*
 ssh-keygen -A
 systemctl restart sshd
 
-# Configure static private NIC (enp0s8) without stealing default route
-nmcli connection add type ethernet ifname enp0s8 con-name drupal-private \
-  ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
-nmcli connection up drupal-private
+# Configure static private NIC (enp0s8) without stealing default route (modify auto-created profile if present)
+CONN_NAME="$(nmcli -t -f NAME,DEVICE connection show | awk -F: '$2=="enp0s8"{print $1; exit}')"
+if [[ -n "$CONN_NAME" ]]; then
+  nmcli connection modify "$CONN_NAME" ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
+  nmcli connection up "$CONN_NAME"
+else
+  nmcli connection add type ethernet ifname enp0s8 con-name drupal-private \
+    ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
+  nmcli connection up drupal-private
+fi
 
 # Populate /etc/hosts for deterministic private name resolution
 cat <<'EOF' >> /etc/hosts
@@ -211,6 +226,11 @@ cat <<'EOF' >> /etc/hosts
 192.168.10.22 jlpena1-db2
 192.168.10.23 jlpena1-db3
 EOF
+
+# Exchange root SSH keys between web1 and web2 (required for Section 10 rsync & failover switchback)
+ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519
+# On web1: ssh-copy-id root@192.168.10.12
+# On web2: ssh-copy-id root@192.168.10.11
 
 # Verify local ICS DNF mirror (10.0.9.18) and refresh metadata
 dnf clean all && dnf makecache && dnf repolist
@@ -255,6 +275,7 @@ Execute on **both** `jlpena1-web1` and `jlpena1-web2` as `root`:
 
 ```bash
 dnf -y install httpd
+mkdir -p /var/www/drupal
 
 cat <<EOF > /etc/httpd/conf.d/drupal.conf
 <VirtualHost *:80>
@@ -504,6 +525,9 @@ DST_DIR="/var/www/drupal/sites/default/files/"
 MODE="${1:-timer}"
 STATE="${2:-}"
 
+exec 9>/run/drupal-files-sync.lock
+/usr/bin/flock -n 9 || exit 0
+
 if [[ "$MODE" == "--notify" ]]; then
   /usr/bin/logger -t drupal-files-sync "Keepalived transition -> ${STATE} on $(hostname)"
   [[ "$STATE" != "master" ]] && exit 0
@@ -514,18 +538,18 @@ if ! /usr/sbin/ip -4 addr show dev "$BRIDGED_IF" | /usr/bin/grep -q "${VIP}/"; t
   exit 0
 fi
 
-if ! /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no "root@${PEER_IP}" "true" >/dev/null 2>&1; then
-  /usr/bin/logger -t drupal-files-sync "WARN: Peer ${PEER_IP} unreachable; retrying next tick."
-  exit 0
-fi
-
-/usr/bin/rsync -az --delete \
+CHANGES="$(/usr/bin/rsync -az --delete --itemize-changes --chown=apache:apache \
   --exclude='php/' --exclude='css/' --exclude='js/' \
-  -e "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no" \
-  "$SRC_DIR" "root@${PEER_IP}:${DST_DIR}"
+  -e "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=no" \
+  "$SRC_DIR" "root@${PEER_IP}:${DST_DIR}" 2>&1)" || {
+  /usr/bin/logger -t drupal-files-sync "WARN: rsync to ${PEER_IP} failed; retrying next tick."
+  exit 0
+}
 
-/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no "root@${PEER_IP}" \
-  "/usr/bin/chown -R apache:apache /var/www/drupal/sites/default/files && /usr/sbin/restorecon -RF /var/www/drupal/sites/default/files" >/dev/null 2>&1 || true
+if [[ -n "$CHANGES" ]]; then
+  /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=no "root@${PEER_IP}" \
+    "/usr/sbin/restorecon -RF /var/www/drupal/sites/default/files" >/dev/null 2>&1 || true
+fi
 EOF
 chmod 0755 /usr/local/bin/sync_drupal_files.sh
 
@@ -632,7 +656,7 @@ global_defs {
 vrrp_script chk_drupal {
     script "/usr/local/bin/check_drupal.sh"
     interval 2
-    timeout 3
+    timeout 2
     weight -20
     fall 2
     rise 2
@@ -760,14 +784,15 @@ set -u
 /usr/bin/pidof httpd   >/dev/null 2>&1 || exit 1
 /usr/bin/pidof php-fpm >/dev/null 2>&1 || exit 1
 
-# Layer 3: Full Drupal 11.4.14 HTTP + PHP + Galera DB bootstrap check
-TMP_BODY="/tmp/check_drupal_probe.out"
-HTTP_CODE="$(/usr/bin/curl -sS --max-time 2 -o "${TMP_BODY}" -w "%{http_code}" \
-  -H "Host: 10.0.9.248" "http://127.0.0.1/user/login" 2>/dev/null || echo "000")"
+# Layer 3: Full Drupal 11.4.14 HTTP + PHP + Galera DB bootstrap check (in-memory, no temp file)
+RESP="$(/usr/bin/curl -sS --max-time 2 -w $'\n%{http_code}' \
+  -H "Host: 10.0.9.248" "http://127.0.0.1/user/login" 2>/dev/null || true)"
+HTTP_CODE="${RESP##*$'\n'}"
+BODY="${RESP%$'\n'*}"
 
 [[ "${HTTP_CODE}" == "200" ]] || exit 1
 
-if /usr/bin/grep -qiE "The website encountered an unexpected error|Drupal\\\\Core\\\\Database" "${TMP_BODY}" 2>/dev/null; then
+if /usr/bin/grep -qiE "The website encountered an unexpected error|Drupal\\\\Core\\\\Database" <<<"${BODY}"; then
   exit 1
 fi
 
@@ -805,7 +830,8 @@ Harden both web nodes using Fedora `firewalld` and `SELinux = Enforcing` so only
 Execute on **both** `jlpena1-web1` and `jlpena1-web2` as `root`:
 
 ```bash
-# 1. Firewalld rules: allow HTTP (80/tcp), SSH (22/tcp), and VRRP (IP proto 112)
+# 1. Enable firewalld and allow HTTP (80/tcp), SSH (22/tcp), and VRRP (IP proto 112)
+systemctl enable --now firewalld
 firewall-cmd --permanent --add-service=http
 firewall-cmd --permanent --add-protocol=vrrp
 firewall-cmd --reload
@@ -857,8 +883,8 @@ Verify steady-state operation across all HA-Web layers before injecting faults.
 ### Procedure & Verification Commands
 1. **Run Automated Audit Playbook (on `web1`):**
    ```bash
-   cd /root/cmsc191-ansible
-   ansible-playbook playbooks/04_verify_cluster.yml
+   cd /root/cmsc191-automation/ansible
+   ansible-playbook -e @/root/secrets.yml playbooks/04_verify_cluster.yml
    ```
 2. **Verify VIP & Active Header (from `work01`):**
    ```bash
@@ -956,7 +982,7 @@ Follow layered top-down isolation—never randomly reinstall services:
 | Stopping `httpd` does NOT trigger failover | `/usr/local/bin/check_drupal.sh; echo $?`; `ausearch -m avc -ts recent` | SELinux denied script execution or `weight -20` insufficient (`101 - 20 = 81 < 100`). Confirm `keepalived_connect_any = on` and `script_user root`. |
 | User logged out upon failover to `web2` | `grep hash_salt /var/www/drupal/sites/default/settings.local.php` on both nodes | Mismatched `$settings['hash_salt']` between `web1` and `web2`. Sync identical `hash_salt` and clear Drupal cache. |
 | Uploaded image returns 404 after failover | `journalctl -t drupal-files-sync -n 20`; `systemctl status drupal-files-sync.timer` | SSH key not authorized between `web1` and `web2`, or peer unreachable on `enp0s8`. Re-run `00_bootstrap_identity.yml`. |
-| Drupal returns HTTP 500 ("Unexpected error") | `tail -n 30 /var/log/httpd/drupal_error.log`; `curl -s http://127.0.0.1:8404/stats;csv` | Local HAProxy down or all Galera backends down. Verify `systemctl status haproxy` and see Manual 2 §16. |
+| Drupal returns HTTP 500 ("Unexpected error") | `tail -n 30 /var/log/httpd/drupal_error.log`; `curl -s "http://127.0.0.1:8404/stats;csv"` | Local HAProxy down or all Galera backends down. Verify `systemctl status haproxy` and see Manual 2 §16. |
 
 ---
 
@@ -984,11 +1010,12 @@ To satisfy **Bonus A (+5%)**, every repetitive step in this manual is automated 
 # 1. Provision all 5 VMs on overlord08:
 ./automation/host/01_provision_vms.sh --stop-legacy
 
-# 2. From jlpena1-web1 (after installing ansible-core and populating /root/secrets.yml):
-cd /root/cmsc191-ansible
+# 2. From jlpena1-web1 (after copying automation/ -> /root/cmsc191-automation, installing ansible-core, and populating /root/secrets.yml):
+cd /root/cmsc191-automation/ansible
 ansible-playbook -i inventory/bootstrap_hosts.ini playbooks/00_bootstrap_identity.yml
 ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml
 ansible-playbook -e @/root/secrets.yml playbooks/02_deploy_ha_web.yml
+# (Complete Drupal Web Installer at http://10.0.9.248/core/install.php & lock settings.php to 0444)
 ansible-playbook -e @/root/secrets.yml playbooks/03_configure_backups.yml
 ansible-playbook -e @/root/secrets.yml playbooks/04_verify_cluster.yml
 

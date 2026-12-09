@@ -41,6 +41,14 @@
 ### 1.1 Executive Context
 In Mission 04, high availability covered only the web tier, leaving the single MariaDB server as a critical single point of failure (SPOF). This manual establishes the company's authoritative deployment standard for an **Advanced High-Availability Database Service (HA-DB)** powering **Drupal 11.4.14** using a **3-node MariaDB 11.8.8 Galera Cluster** coupled with **local HAProxy 3.0.31 database routers** and an **independent off-node logical backup and disaster recovery pipeline**.
 
+> [!IMPORTANT]
+> **Master Cross-Manual Deployment Sequence (Clean VMs, Top-to-Bottom):**
+> 1. **VM & Network Bootstrap:** Manual 1 §6 (`web1`, `web2`) + Manual 2 §5 (`db1`–`db3`) + SSH keys (`web1 ↔ web2`, `web1 → db1..3`, `db3 → web1`).
+> 2. **HA-DB Cluster:** Manual 2 §6 + §11.1 (`firewalld`/SELinux) → Manual 2 §8 (Galera bootstrap/join) → Manual 2 §7 (DB/accounts) → Manual 2 §9 (`:9200` + HAProxy on `web1`/`web2`).
+> 3. **HA-Web Stack:** Manual 1 §7–§8 → §15 → §14 → §12–§13 (Keepalived + VIP `10.0.9.248`).
+> 4. **Application & Sync:** Manual 1 §9–§11 (Drupal + `rsync`).
+> 5. **Isolation, Backups & Drills:** Manual 2 §11.2 (detach DB NIC1) → Manual 2 §12–§13 (backup & DR) → Manual 1 §16–§17 & Manual 2 §14–§15.
+
 ### 1.2 Deployment Objectives
 1. **Zero Data Loss (RPO = 0) on Single-Node Failure:** Replicate every committed Drupal transaction (user sessions, content nodes, configurations) synchronously across three independent Fedora Server 44 VMs (`db1`, `db2`, `db3`).
 2. **Eliminate Split-Brain Divergence:** Enforce odd-node quorum (`N = 3`, majority `≥ 2/3`) so any partitioned minority node automatically halts writes rather than accepting conflicting transactions.
@@ -162,9 +170,15 @@ rm -v /etc/ssh/ssh_host_*_key*
 ssh-keygen -A
 systemctl restart sshd
 
-nmcli connection add type ethernet ifname enp0s8 con-name drupal-private \
-  ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
-nmcli connection up drupal-private
+CONN_NAME="$(nmcli -t -f NAME,DEVICE connection show | awk -F: '$2=="enp0s8"{print $1; exit}')"
+if [[ -n "$CONN_NAME" ]]; then
+  nmcli connection modify "$CONN_NAME" ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
+  nmcli connection up "$CONN_NAME"
+else
+  nmcli connection add type ethernet ifname enp0s8 con-name drupal-private \
+    ipv4.method manual ipv4.addresses "$PRIV_CIDR" ipv4.never-default yes autoconnect yes
+  nmcli connection up drupal-private
+fi
 
 cat <<'EOF' >> /etc/hosts
 192.168.10.11 jlpena1-web1
@@ -173,6 +187,11 @@ cat <<'EOF' >> /etc/hosts
 192.168.10.22 jlpena1-db2
 192.168.10.23 jlpena1-db3
 EOF
+
+# Exchange SSH keys (on web1: copy to db1..3; on db3: copy to web1 for off-node backups)
+ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519
+# On web1: for ip in 192.168.10.21 192.168.10.22 192.168.10.23; do ssh-copy-id root@"$ip"; done
+# On db3:  ssh-copy-id root@192.168.10.11
 
 dnf clean all && dnf makecache
 ```
@@ -252,8 +271,15 @@ wsrep_slave_threads = 2
 wsrep_log_conflicts = ON
 ```
 
-Enable MariaDB at boot (do **not** start it yet until firewalld/SELinux in Section 11 and bootstrap order in Section 8 are ready):
+Add a systemd drop-in so MariaDB waits for `enp0s8` (`192.168.10.2x`) to come up on reboot (especially after detaching NIC 1), then enable MariaDB at boot (do **not** start it yet until firewalld/SELinux in Section 11.1 and bootstrap order in Section 8 are ready):
 ```bash
+mkdir -p /etc/systemd/system/mariadb.service.d
+cat <<'EOF' > /etc/systemd/system/mariadb.service.d/wait-online.conf
+[Unit]
+After=network-online.target
+Wants=network-online.target
+EOF
+systemctl daemon-reload
 systemctl enable mariadb
 ```
 
@@ -292,10 +318,10 @@ Execute **once on `jlpena1-db1`** as `root` (Galera synchronously replicates eve
 
 ```sql
 mariadb <<'EOSQL'
--- 1. Hardening (equivalent to mariadb-secure-installation)
-DELETE FROM mysql.global_priv WHERE User='';
+-- 1. Hardening (Galera-replicated equivalent to mariadb-secure-installation)
+DROP USER IF EXISTS ''@'localhost';
+DROP USER IF EXISTS ''@'jlpena1-db1';
 DROP DATABASE IF EXISTS test;
-DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
 
 -- 2. Drupal 11.4.14 Application Database
 CREATE DATABASE IF NOT EXISTS `drupal`
@@ -314,6 +340,7 @@ GRANT USAGE ON *.* TO 'haproxy_check'@'localhost';
 -- 5. Dedicated Logical Backup Account (local socket on db3, read/dump privileges only)
 CREATE USER IF NOT EXISTS 'drupal_backup'@'localhost' IDENTIFIED BY '<DRUPAL_BACKUP_PASSWORD>';
 GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT ON `drupal`.* TO 'drupal_backup'@'localhost';
+GRANT SELECT ON mysql.proc TO 'drupal_backup'@'localhost';
 GRANT PROCESS, RELOAD ON *.* TO 'drupal_backup'@'localhost';
 
 FLUSH PRIVILEGES;
@@ -418,8 +445,64 @@ Deploy the Galera-aware HTTP health check daemon (`:9200`) on `db1`–`db3` and 
 ### Procedure
 
 #### Step 9.1 — Deploy `galera_healthcheck.py` and `galera-healthcheck.service` on `db1`, `db2`, `db3`
-Deploy `/usr/local/bin/galera_healthcheck.py` (from `automation/ansible/templates/galera_healthcheck.py.j2`, setting `BIND_HOST` to `192.168.10.21`, `.22`, or `.23`):
+Create the unprivileged `haproxy_check` system user (required so `SO_PEERCRED` matches `'haproxy_check'@'localhost'`), then deploy `/usr/local/bin/galera_healthcheck.py` (adjust `BIND_HOST` and `NODE_NAME` per node: `.21`/`galera_db1`, `.22`/`galera_db2`, `.23`/`galera_db3`):
 ```bash
+id -u haproxy_check >/dev/null 2>&1 || useradd -r -s /sbin/nologin haproxy_check
+
+cat <<'EOF' > /usr/local/bin/galera_healthcheck.py
+#!/usr/bin/env python3
+import http.server
+import socketserver
+import subprocess
+
+BIND_HOST = "192.168.10.21"   # .22 on db2 | .23 on db3
+BIND_PORT = 9200
+NODE_NAME = "galera_db1"      # galera_db2 on db2 | galera_db3 on db3
+CHECK_SQL = (
+    "SHOW STATUS WHERE Variable_name IN "
+    "('wsrep_local_state','wsrep_cluster_status','wsrep_ready','wsrep_cluster_size'); "
+    "SHOW VARIABLES LIKE 'read_only';"
+)
+
+def check_galera_health():
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/mariadb", "-u", "haproxy_check", "-N", "-B", "-e", CHECK_SQL],
+            capture_output=True, text=True, timeout=2, check=False,
+        )
+        if proc.returncode != 0:
+            return False, f"mariadb client error: {proc.stderr.strip()}\n"
+        metrics = dict(line.split("\t", 1) for line in proc.stdout.strip().splitlines() if "\t" in line)
+        local_state = metrics.get("wsrep_local_state", "").strip()
+        cluster_status = metrics.get("wsrep_cluster_status", "").strip()
+        wsrep_ready = metrics.get("wsrep_ready", "").strip()
+        cluster_size = metrics.get("wsrep_cluster_size", "0").strip()
+        read_only = metrics.get("read_only", "ON").strip()
+        healthy = (local_state == "4" and cluster_status == "Primary" and wsrep_ready == "ON" and read_only == "OFF")
+        return healthy, f"node={NODE_NAME} state={local_state} status={cluster_status} ready={wsrep_ready} size={cluster_size} read_only={read_only}\n"
+    except Exception as exc:
+        return False, f"exception: {exc}\n"
+
+class HealthHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        healthy, body = check_galera_health()
+        payload = body.encode("utf-8")
+        self.send_response(200 if healthy else 503)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+    def log_message(self, format, *args):
+        return
+
+class ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+if __name__ == "__main__":
+    with ReusableTCPServer((BIND_HOST, BIND_PORT), HealthHandler) as httpd:
+        httpd.serve_forever()
+EOF
 chmod 0755 /usr/local/bin/galera_healthcheck.py
 
 cat <<'EOF' > /etc/systemd/system/galera-healthcheck.service
@@ -433,7 +516,7 @@ Type=simple
 ExecStart=/usr/bin/python3 /usr/local/bin/galera_healthcheck.py
 Restart=always
 RestartSec=2
-User=root
+User=haproxy_check
 
 [Install]
 WantedBy=multi-user.target
@@ -445,7 +528,7 @@ systemctl enable --now galera-healthcheck.service
 
 #### Step 9.2 — Configure Local HAProxy 3.0.31 on `jlpena1-web1` and `jlpena1-web2`
 ```bash
-dnf -y install haproxy
+dnf -y install haproxy mariadb
 setsebool -P haproxy_connect_any 1
 
 cat <<'EOF' > /etc/haproxy/haproxy.cfg
@@ -496,7 +579,7 @@ systemctl enable --now haproxy
 
 ### Expected Result
 - `curl -i http://192.168.10.21:9200/` from `web1` returns `HTTP/1.0 200 OK` with `node=galera_db1 state=4 status=Primary ready=ON size=3 read_only=OFF`.
-- `curl -s http://127.0.0.1:8404/stats;csv | grep galera_cluster` shows `jlpena1-db1` **UP** (active) and `jlpena1-db2`/`jlpena1-db3` **UP** (backup).
+- `curl -s "http://127.0.0.1:8404/stats;csv" | grep galera_cluster` shows `jlpena1-db1` **UP** (active) and `jlpena1-db2`/`jlpena1-db3` **UP** (backup).
 - Querying `mariadb -h 127.0.0.1 -P 3306 -u drupal -p -e "SELECT @@hostname;"` returns `jlpena1-db1`.
 
 ### Explanation
@@ -575,6 +658,8 @@ Lock down `db1`, `db2`, and `db3` with least-privilege `firewalld` rich rules, `
 
 #### Step 11.1 — Firewalld Rich Rules & SELinux Port Labeling (All 3 DB Nodes)
 ```bash
+systemctl enable --now firewalld
+
 # Allow 3306 (SQL), 9200 (Probe), 22 (Jump SSH) strictly from web1 & web2
 for SRC in 192.168.10.11 192.168.10.12; do
   for PORT in 3306 9200 22; do
@@ -589,6 +674,9 @@ for SRC in 192.168.10.21 192.168.10.22 192.168.10.23; do
   firewall-cmd --permanent --add-rich-rule="rule family='ipv4' source address='${SRC}/32' port protocol='tcp' port='4568' accept"
   firewall-cmd --permanent --add-rich-rule="rule family='ipv4' source address='${SRC}/32' port protocol='tcp' port='4444' accept"
 done
+
+# Remove unrestricted default ssh/cockpit services once managing via enp0s8 from web1/web2
+firewall-cmd --permanent --remove-service=ssh --remove-service=cockpit || true
 firewall-cmd --reload
 
 # Label Galera ports for SELinux Enforcing mode
@@ -596,6 +684,7 @@ semanage port -a -t mysqld_port_t -p tcp 4567 2>/dev/null || semanage port -m -t
 semanage port -a -t mysqld_port_t -p udp 4567 2>/dev/null || semanage port -m -t mysqld_port_t -p udp 4567
 semanage port -a -t mysqld_port_t -p tcp 4568 2>/dev/null || semanage port -m -t mysqld_port_t -p tcp 4568
 semanage port -a -t mysqld_port_t -p tcp 4444 2>/dev/null || semanage port -m -t mysqld_port_t -p tcp 4444
+getsebool mysql_connect_any >/dev/null 2>&1 && setsebool -P mysql_connect_any 1 || true
 ```
 
 #### Step 11.2 — Quorum-Safe Rolling Detachment of Bridged NIC 1 (`overlord08`)
@@ -611,7 +700,7 @@ VBoxManage startvm "jlpena1_drupal_db3" --type headless
 ```
 
 ### Expected Result
-- `VBoxManage showvminfo jlpena1_drupal_db{1,2,3} | grep -E "NIC [12]:"` shows `NIC 1: disabled` and `NIC 2: Attachment: Internal Network 'drupal-private-jlpena1'`.
+- `for vm in jlpena1_drupal_db{1,2,3}; do echo "=== $vm ==="; VBoxManage showvminfo "$vm" | grep -E "NIC [12]:"; done` shows `NIC 1: disabled` and `NIC 2: Attachment: Internal Network 'drupal-private-jlpena1'`.
 - Galera stays at `≥ 2/3` quorum throughout the entire rolling operation—**zero Drupal downtime**.
 - DB nodes are reachable **exclusively** over `192.168.10.0/24` via SSH jump from `web1`/`web2` (`ssh -J root@<web1-ip> root@192.168.10.21`).
 
@@ -650,8 +739,42 @@ Establish an automated logical backup pipeline completely **independent of Galer
    chmod 0600 /root/.my.cnf.backup
    ```
 2. Install `automation/scripts/backup_drupal_db.sh` and `automation/scripts/restore_drupal_db.sh` into `/usr/local/bin/` (`chmod 0750`) on `db3`.
-3. Install `drupal-db-backup.service` and `drupal-db-backup.timer` (daily `OnCalendar=*-*-* 02:00:00`, `Persistent=true`) from `automation/ansible/templates/` and enable:
+3. Install `/etc/systemd/system/drupal-db-backup.service` and `/etc/systemd/system/drupal-db-backup.timer` on `db3` and enable:
    ```bash
+   cat <<'EOF' > /etc/systemd/system/drupal-db-backup.service
+   [Unit]
+   Description=Automated MariaDB Galera Off-Node Backup (Drupal 11.4.14)
+   After=network-online.target mariadb.service
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   Environment="BACKUP_DIR=/var/backups/drupal-db"
+   Environment="OFFNODE_HOST=192.168.10.11"
+   Environment="OFFNODE_USER=root"
+   Environment="OFFNODE_DIR=/var/backups/drupal-db"
+   Environment="DB_NAME=drupal"
+   Environment="DB_USER=drupal_backup"
+   Environment="RETENTION_DAYS=7"
+   ExecStart=/usr/local/bin/backup_drupal_db.sh
+   Nice=15
+   IOSchedulingClass=best-effort
+   EOF
+
+   cat <<'EOF' > /etc/systemd/system/drupal-db-backup.timer
+   [Unit]
+   Description=Daily Automated MariaDB Galera Off-Node Backup Timer
+
+   [Timer]
+   OnCalendar=*-*-* 02:00:00
+   Persistent=true
+   RandomizedDelaySec=120
+   Unit=drupal-db-backup.service
+
+   [Install]
+   WantedBy=timers.target
+   EOF
+
    systemctl daemon-reload
    systemctl enable --now drupal-db-backup.timer
    # Trigger immediate verification run:
@@ -742,7 +865,7 @@ Execute from `jlpena1-web1`:
    All 3 DB nodes return the exact same row instantaneously (0ms observable lag).
 3. **Full Automated Verification:**
    ```bash
-   cd /root/cmsc191-ansible && ansible-playbook playbooks/04_verify_cluster.yml
+   cd /root/cmsc191-automation/ansible && ansible-playbook -e @/root/secrets.yml playbooks/04_verify_cluster.yml
    ```
 
 ---
@@ -814,8 +937,9 @@ All drills below provide direct empirical proof for **Bonus C (+10%)** and can b
 ### A.2 Execution & Idempotency Verification
 ```bash
 # On jlpena1-web1 (Ansible Control Node):
-cd /root/cmsc191-ansible
+cd /root/cmsc191-automation/ansible
 ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml
+# (After Playbook 02 & Drupal Web Installer:)
 ansible-playbook -e @/root/secrets.yml playbooks/03_configure_backups.yml
 ansible-playbook -e @/root/secrets.yml playbooks/04_verify_cluster.yml
 

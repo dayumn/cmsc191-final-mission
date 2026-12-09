@@ -70,10 +70,12 @@ cmd_web_httpd_recover() {
 
 cmd_web_app_fail() {
   hdr "DRILL: Layer 3 Application Fault (httpd UP, Drupal returns HTTP 500 on web1)"
-  cp -a /var/www/drupal/index.php /var/www/drupal/index.php.drillbak
+  if [[ ! -f /var/www/drupal/index.php.drillbak ]]; then
+    cp -a /var/www/drupal/index.php /var/www/drupal/index.php.drillbak
+  fi
   printf '<?php http_response_code(500); echo "Simulated Drupal Bootstrap Fatal Error"; ?>\n' > /var/www/drupal/index.php
-  echo "Injected HTTP 500 in web1 index.php while httpd stays RUNNING. Waiting 6s..."
-  sleep 6
+  echo "Injected HTTP 500 in web1 index.php while httpd stays RUNNING. Waiting 9s..."
+  sleep 9
   cmd_status
 }
 
