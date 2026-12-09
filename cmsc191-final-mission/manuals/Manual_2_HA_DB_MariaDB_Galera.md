@@ -923,6 +923,7 @@ All drills below provide direct empirical proof for **Bonus C (+10%)** and can b
 | HAProxy fails to bind `127.0.0.1:3306` | `journalctl -u haproxy -n 30`; `ss -tlnp \| grep 3306`; `getsebool haproxy_connect_any` | Local `mariadb` still running on web node (stop & disable it) OR `haproxy_connect_any` boolean is `off`. |
 | `:9200` probe returns `503` while MariaDB is running | `curl -i http://192.168.10.21:9200/`; `systemctl status galera-healthcheck` | Node is in `Donor/Desynced` (state 2) or `Non-Primary` — expected HA protection! Wait for SST/IST to finish. |
 | `mariadb` fails after cold boot of all 3 VMs | `cat /var/lib/mysql/grastate.dat` on `db1`–`db3` | Normal Galera safety interlock after full shutdown. Run `galera_new_cluster` on node with `safe_to_bootstrap: 1` (`db1`), then `systemctl start mariadb` on `db2` & `db3`. |
+| `wsrep_on = 0` / `Plugin 'wsrep-provider' is disabled` despite `60-galera.cnf` | `my_print_defaults mysqld \| grep -E 'wsrep_on\|bind-address'`; `ls /etc/my.cnf.d/galera.cnf` | Fedora ships `/etc/my.cnf.d/galera.cnf` (`wsrep_on=0`, `bind-address=0.0.0.0`) and it is included **after** `60-galera.cnf` (alphabetical `includedir`). Rename it: `mv /etc/my.cnf.d/galera.cnf{,.disabled}` then restart. |
 
 ---
 

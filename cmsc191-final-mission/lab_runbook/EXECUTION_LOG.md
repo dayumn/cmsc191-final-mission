@@ -76,7 +76,9 @@ DB3_BRIDGED  = 10.0.9.129
 
 **Where:** web1 (Ansible control), driving db1–db3 and web1/web2.
 
-- ⏳ **3.1** `ansible-playbook -e @/root/secrets.yml playbooks/01_deploy_galera_db.yml`
+- ✅ **3.1** pb01 succeeded: db1 bootstrapped → db2 → db3 joined; `:9200` probes `state=4 Primary size=3`; recap `failed=0`.
+  - ⚠️ First run failed at 1B (`wsrep_local_state` never 4). Root cause: Fedora's `/etc/my.cnf.d/galera.cnf` (`wsrep_on=0`, `bind-address=0.0.0.0`) is included **after** `60-galera.cnf`, overriding it. Fixed by renaming it to `galera.cnf.disabled` (playbook fix `e53edce`; applied by hand on db1–db3 for this run). Documented in Manual 2 §16.
+  - Note: `ssh host mariadb -e "SHOW ..."` prints the client help because the quotes are stripped; use `curl http://192.168.10.2X:9200/` or wrap the whole remote command in quotes.
 
 **Screenshot / evidence schedule (Phase 3+):**
 - **After 3.1 (pb01):** PLAY RECAP (A3); on db1 `mariadb --version` + `rpm -q mariadb-server-galera galera` (D3); `wsrep_cluster_size/status/state` ×3 (D4); `SELECT User,Host FROM mysql.user` (D5); `firewall-cmd --list-rich-rules` + `semanage port -l | grep mysqld` (D6).
