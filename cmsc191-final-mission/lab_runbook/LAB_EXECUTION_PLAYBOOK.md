@@ -40,6 +40,10 @@ cd ~/cmsc191-final-mission/automation/host
 chmod +x *.sh
 ./01_provision_vms.sh --stop-legacy
 ```
+> **Edge case (VDI UUID conflict):** if `clonemedium` fails with `Cannot register the hard disk ... because a hard disk ... already exists`, the golden base image shares a disk UUID with a still-registered legacy disk (e.g. `jlpena1_db.vdi`). `--stop-legacy` powers the VM off but does not unregister it. Re-run with `--rekey-base` (only when `CMSC191.vdi` is not attached to any VM):
+> ```bash
+> ./01_provision_vms.sh --stop-legacy --rekey-base
+> ```
 > **Capture Evidence:** Save `VBoxManage list vms`, `VBoxManage list runningvms`, and the 5-node provisioning summary table (Evidence Slots **A1**, **W1**, **D1**).
 
 Record the 5 temporary Bridged DHCP IPs printed by `01_provision_vms.sh`:

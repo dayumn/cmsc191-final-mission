@@ -9,7 +9,7 @@
 # boots all VMs headlessly, and discovers their initial Bridged DHCP IPs.
 #
 # Usage:
-#   ./01_provision_vms.sh [--stop-legacy] [--no-start]
+#   ./01_provision_vms.sh [--stop-legacy] [--no-start] [--rekey-base]
 #
 # Environment Overrides:
 #   USER_PREFIX   (default: jlpena1)
@@ -28,13 +28,15 @@ INTNET_NAME="${INTNET_NAME:-drupal-private-${USER_PREFIX}}"
 
 STOP_LEGACY=false
 START_VMS=true
+REKEY_BASE=false
 
 for arg in "$@"; do
   case "$arg" in
     --stop-legacy) STOP_LEGACY=true ;;
     --no-start)    START_VMS=false ;;
+    --rekey-base)  REKEY_BASE=true ;;
     -h|--help)
-      sed -n '2,22p' "$0"
+      sed -n '2,21p' "$0"
       exit 0
       ;;
     *)
@@ -123,7 +125,14 @@ provision_vm() {
     log "Disk already exists for ${vm_name}: ${target_vdi} (skipping clone)"
   else
     log "Cloning golden VDI -> ${target_vdi} ..."
-    VBoxManage clonemedium disk "$BASE_VDI" "$target_vdi" --format VDI
+    if ! VBoxManage clonemedium disk "$BASE_VDI" "$target_vdi" --format VDI; then
+      rm -f "$target_vdi"
+      err "Clone failed. If VirtualBox reported that a hard-disk UUID already exists,"
+      err "the golden base image shares a UUID with a still-registered disk (e.g. a"
+      err "legacy Mission-04 VM). Re-run with --rekey-base (only if ${BASE_VDI} is"
+      err "not attached to any VM)."
+      exit 1
+    fi
   fi
 
   if VBoxManage list runningvms | grep -q "\"${vm_name}\""; then
@@ -224,6 +233,10 @@ start_and_discover_ips() {
 
 main() {
   require_prereqs
+  if [[ "$REKEY_BASE" == true ]]; then
+    log "Re-keying golden base image to a fresh UUID: ${BASE_VDI}"
+    VBoxManage internalcommands sethduuid "$BASE_VDI"
+  fi
   check_legacy_vms
   log "Starting 5-node VirtualBox provisioning using golden disk: $BASE_VDI"
   for entry in "${VMS[@]}"; do

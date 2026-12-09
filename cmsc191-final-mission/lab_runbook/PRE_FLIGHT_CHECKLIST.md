@@ -70,6 +70,7 @@ validation, `settings.php` guard, etc.).
 | Old ansible-core | Unsupported module options | Check `ansible --version` before running; Fedora 44 mirror should have a recent core. |
 | NIC naming differs | `enp0s8` not found | Confirm `ip -br addr` inside a VM: NIC1 → `enp0s3` (bridged), NIC2 → `enp0s8` (intnet). |
 | `secrets.yml` leaked into evidence | Fails secret-hygiene requirement | Scrub before capturing; fake values in screenshots. |
+| **VDI UUID conflict** | `clonemedium` fails: "hard disk ... already exists" | Golden image shares UUID with a registered legacy disk. Re-run `01_provision_vms.sh --stop-legacy --rekey-base` (only if `CMSC191.vdi` is not attached to a VM). |
 
 ---
 
