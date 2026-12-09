@@ -36,6 +36,29 @@ Prior to scaffolding, all course documents (`Mission 01` through `Mission 04`, `
 | SELinux Enforcement | Mandatory `Enforcing` mode (never `setenforce 0`) | Explicit SELinux booleans (`httpd_can_network_connect_db`, `httpd_can_network_connect`, `keepalived_connect_any`, `haproxy_connect_any`), `semanage port` for Galera (`4567/4568/4444`), and `restorecon` |
 | Secret Hygiene | Mission 02/04/05 prohibit plaintext passwords/keys in reports/submissions | All scripts, Ansible `group_vars/all.yml`, and manuals use parameterized placeholders or Ansible Vault variables |
 
+### 2.1 Continuity & Deviations from Prior Missions (Missions 03–04)
+
+This project reuses the operational conventions established in the earlier missions and extends them for a new application and a bonus HA-DB tier.
+
+**Preserved conventions**
+- Same hypervisor workflow: VirtualBox CLI (`VBoxManage`), bridged NIC (`enp0s3`) for client access + private Internal Network NIC (`enp0s8`) for server traffic with `ipv4.never-default yes`.
+- Same HA pattern: Keepalived VRRP active-passive with the VIP on the bridged segment (Mission 04's approach), and unique `/etc/machine-id` + SSH host keys regenerated after disk cloning (`systemd-machine-id-setup`, `ssh-keygen -A`).
+- Same security posture: SELinux left **Enforcing** (never `setenforce 0`), `firewall-cmd` rules, least-privilege MariaDB accounts bound to specific hosts, and no secrets in any submitted artifact.
+- Same command vocabulary for common operations (`VBoxManage`, `nmcli`, `firewall-cmd`, `dnf`, `systemctl`, `mariadb`, `keepalived`, `curl`, `ip`).
+
+**Deliberate changes (documented, not drift)**
+
+| Area | Missions 03/04 | Final Mission | Rationale |
+| :--- | :--- | :--- | :--- |
+| Private subnet | `192.168.0.0/24` | `192.168.10.0/24` | Fresh 5-node topology on its own DB segment, distinct from the earlier OpenCart network. |
+| Internal network name | `opencart-private` | `drupal-private-jlpena1` | New application and VM set; name is namespaced to student + app. |
+| Guest hostname | `<user>_web1` | `jlpena1-web1` | RFC-1123 hyphens; Fedora strips underscores from static hostnames. VirtualBox VM names keep the `jlpena1_drupal_*` convention. |
+| HA entry point | separate `<user>_ha` VM | Keepalived co-located on web1/web2 | Removes a SPOF and a VM; permitted by the Final Mission's design freedom. |
+| Session store | NFS shared directory | Drupal native DB-backed sessions | Removes the NFS SPOF; sessions live in the Galera cluster and survive any web-node failure. |
+| Additions | — | HAProxy, 3-node Galera, `semanage`, automated `mariadb-dump` backups | Required for Bonus B/C (advanced HA-DB) and the backup/recovery deliverable. |
+
+**Collision note:** the bridged VIP is `10.0.9.248/24` with `VRID 59` (Mission 04 used `VRID 58`), so the two deployments cannot collide on the shared bridged segment.
+
 ---
 
 ## 3. Five-Node Cluster Inventory & Addressing Plan

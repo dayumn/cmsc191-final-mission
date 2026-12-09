@@ -690,13 +690,18 @@ getsebool mysql_connect_any >/dev/null 2>&1 && setsebool -P mysql_connect_any 1 
 #### Step 11.2 — Quorum-Safe Rolling Detachment of Bridged NIC 1 (`overlord08`)
 Execute `./automation/host/02_detach_db_bridged.sh` on `overlord08` (detaches `db3` → `db2` → `db1` **one VM at a time**):
 ```bash
-# Repeat ONE node at a time (db3, then db2, then db1), confirming wsrep_cluster_size=3 after each:
+# The script performs the rolling sequence automatically (db3 -> db2 -> db1):
+# for each node it powers off cleanly, detaches NIC 1, reboots, then waits.
+# With --check-host it POLLS the node's :9200 probe until Synced; otherwise it
+# requires interactive confirmation and REFUSES to run non-interactively.
+./automation/host/02_detach_db_bridged.sh --check-host root@<web1-bridged-ip>
+
+# Equivalent manual sequence for ONE node (repeat for db3, db2, then db1):
 VBoxManage controlvm "jlpena1_drupal_db3" acpipowerbutton
-# Wait until powered off, then detach NIC 1:
 VBoxManage modifyvm "jlpena1_drupal_db3" --nic1 none
 VBoxManage showvminfo "jlpena1_drupal_db3" | grep -E "NIC [12]:"
 VBoxManage startvm "jlpena1_drupal_db3" --type headless
-# Wait ~45s and verify wsrep_cluster_size=3 before proceeding to db2, then db1!
+# Verify wsrep_cluster_size=3 before proceeding to db2, then db1!
 ```
 
 ### Expected Result

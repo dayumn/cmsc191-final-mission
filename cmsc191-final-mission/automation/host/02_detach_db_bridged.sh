@@ -10,15 +10,22 @@
 # Also supports --reattach <vm_name> for emergency out-of-band maintenance.
 #
 # Usage:
-#   ./02_detach_db_bridged.sh [--auto-wait-seconds 45]
+#   ./02_detach_db_bridged.sh [--auto-wait-seconds 45] [--check-host user@web1-ip]
 #   ./02_detach_db_bridged.sh --reattach jlpena1_drupal_db1
+#
+# --check-host lets the script poll each rejoining node's HTTP :9200 probe
+# (through web1) until it reports Synced, instead of a blind fixed sleep.
+# Without it, the script requires interactive confirmation and refuses to
+# run non-interactively (never detach a node blind).
 # =============================================================================
 set -euo pipefail
 
 USER_PREFIX="${USER_PREFIX:-jlpena1}"
 BRIDGE_IFACE="${BRIDGE_IFACE:-enp3s0}"
-WAIT_REJOIN_SEC=45
+WAIT_REJOIN_SEC=90
 REATTACH_VM=""
+CHECK_HOST=""
+SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -26,12 +33,16 @@ while [[ $# -gt 0 ]]; do
       WAIT_REJOIN_SEC="$2"
       shift 2
       ;;
+    --check-host)
+      CHECK_HOST="$2"
+      shift 2
+      ;;
     --reattach)
       REATTACH_VM="$2"
       shift 2
       ;;
     -h|--help)
-      sed -n '2,18p' "$0"
+      sed -n '2,20p' "$0"
       exit 0
       ;;
     *)
@@ -46,6 +57,17 @@ DB_VMS=(
   "${USER_PREFIX}_drupal_db2"
   "${USER_PREFIX}_drupal_db1"
 )
+
+# Private-network address per DB VM, used by the :9200 rejoin poll.
+# (case-based map keeps it portable to bash 3.2 as well as Fedora bash 5.)
+db_private_ip() {
+  case "$1" in
+    *_drupal_db1) echo "192.168.10.21" ;;
+    *_drupal_db2) echo "192.168.10.22" ;;
+    *_drupal_db3) echo "192.168.10.23" ;;
+    *)            echo "" ;;
+  esac
+}
 
 log()  { printf '[%s] [INFO]  %s\n' "$(date '+%H:%M:%S')" "$*"; }
 warn() { printf '[%s] [WARN]  %s\n' "$(date '+%H:%M:%S')" "$*" >&2; }
@@ -111,15 +133,7 @@ detach_single_db() {
   log "Starting ${vm} headlessly (internal network enp0s8 only)..."
   VBoxManage startvm "$vm" --type headless
 
-  log "Waiting ${WAIT_REJOIN_SEC}s for ${vm} to boot and rejoin Galera cluster (wsrep_cluster_size=3)..."
-  sleep "$WAIT_REJOIN_SEC"
-
-  if [[ -t 0 ]]; then
-    echo ""
-    echo ">>> VERIFICATION GATE: On web1, confirm wsrep_cluster_size = 3 before continuing:"
-    echo "    ssh root@192.168.10.21 \"mariadb -e \\\"SHOW STATUS LIKE 'wsrep_cluster_size';\\\"\""
-    read -r -p "Press [Enter] once ${vm} has rejoined as Synced (3/3), or Ctrl+C to abort... "
-  fi
+  wait_for_galera_synced "$vm"
 }
 
 reattach_single_db() {
@@ -130,6 +144,46 @@ reattach_single_db() {
   VBoxManage showvminfo "$vm" | grep -E "NIC [12]:"
   VBoxManage startvm "$vm" --type headless
   log "${vm} restarted with bridged NIC 1 attached."
+}
+
+wait_for_galera_synced() {
+  local vm="$1"
+  local ip
+  ip="$(db_private_ip "$vm")"
+
+  if [[ -n "$CHECK_HOST" ]]; then
+    if [[ -z "$ip" ]]; then
+      err "No private IP mapped for ${vm}; cannot poll Galera state."
+      exit 1
+    fi
+    local deadline=$((SECONDS + WAIT_REJOIN_SEC))
+    local code="none"
+    log "Polling ${vm} (${ip}:9200) for Synced via ${CHECK_HOST} (up to ${WAIT_REJOIN_SEC}s)..."
+    while (( SECONDS < deadline )); do
+      code="$(ssh $SSH_OPTS "$CHECK_HOST" \
+        "curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://${ip}:9200/" 2>/dev/null || true)"
+      code="${code:-none}"
+      if [[ "$code" == "200" ]]; then
+        log "${vm} reports HTTP 200 (Synced). Safe to continue."
+        return 0
+      fi
+      sleep 5
+    done
+    err "${vm} did not report Synced within ${WAIT_REJOIN_SEC}s (last HTTP ${code})."
+    err "Aborting before detaching the next node to protect Galera quorum."
+    exit 1
+  fi
+
+  # No automated verification path: never proceed blind.
+  if [[ ! -t 0 ]]; then
+    err "Refusing to continue non-interactively without a verification path."
+    err "Re-run with --check-host <user@web1-bridged-ip>, or interactively to confirm manually."
+    exit 1
+  fi
+  echo ""
+  echo ">>> VERIFICATION GATE: On web1, confirm wsrep_cluster_size = 3 before continuing:"
+  echo "    ssh root@192.168.10.21 \"mariadb -e \\\"SHOW STATUS LIKE 'wsrep_cluster_size';\\\"\""
+  read -r -p "Press [Enter] once ${vm} has rejoined as Synced (3/3), or Ctrl+C to abort... " _
 }
 
 main() {
