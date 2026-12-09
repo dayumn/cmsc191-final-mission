@@ -22,3 +22,6 @@ __pycache__/
 *.vmdk
 *.iso
 *.tar.gz
+
+# Local personal notes / report drafts (may contain credentials)
+CMSC 191 - Report.pdf
