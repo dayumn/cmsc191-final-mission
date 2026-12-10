@@ -124,3 +124,12 @@ DB3_BRIDGED  = 10.0.9.129
 - ⚠️ **Web VMs aborted by the host.** `VBoxManage showvminfo` showed `VMState="aborted"` for `jlpena1_drupal_web1` and `_web2`; only `db1–db3` kept running. The host is shared: another user (`jbsapin`) runs 4 VMs. With 5 × 2048 MB of ours + ~4.5 GB of theirs on a 15 GiB host, this is consistent with host memory pressure (kernel log not readable as `jlpena1`, so not proven). Per shared-lab safety the human approved restarting **web2 only at 1536 MB**; web1 remains powered off pending a decision.
 - Current: `keepalived` and `drupal-files-sync.timer` stopped; site reachable at `http://10.0.9.202/` (web2 bridged DHCP). `settings.php` = 0444 on web2, 0644 on the powered-off web1 (reconcile when web1 returns).
 - Note: the continuation prompt said the VMs were 1280 MB, but `VBoxManage showvminfo` reported `memory=2048` for all five.
+
+---
+
+## Phase 3.3 / HA restore (⏳)
+
+- ✅ **Backups (pb03):** `drupal-db-backup.timer` active on `db3`; initial dump `drupal_20261210_123905.sql.gz` (378K) + `.sha256`; off-node copy on `web1` verified `sha256sum -c` → `OK`. Recap `failed=0`.
+- ✅ **HA services restored:** `keepalived` + `drupal-files-sync.timer` started on both web nodes (web1 first). VIP `10.0.9.248/24` is held by **web1** (MASTER); web2 is BACKUP (Evidence W6 state). `settings.php` is 444 on both, `sites/default` 555.
+- ⚠️ **pb02 idempotency re-run aborted:** the SSH command returned 255 with zero output. At that moment `overlord08` had only **709 MiB available** (14 GiB used: our 5 VMs + another user's 4 VMs + host). Nothing was applied; keepalived/httpd/php-fpm and VIP ownership were unchanged. Not retried, to avoid OOM-aborting a web VM again.
+- Pending: pb02 second run (`changed=0`) and pb04 verification once the host has memory headroom.
