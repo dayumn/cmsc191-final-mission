@@ -61,7 +61,7 @@
 </table>
 
 <div class="note">
-  Count the uploads before submitting: the automation group alone is about 26 individual files. The portal does not accept archives, so every file is its own upload.
+  Upload count is not settled. The quoted portal rule only says: submit the deliverables separately, never as a zip. The line "attach each file individually" for automation comes from our own SUBMISSION_MANIFEST.md, not from the professor's text. Check the portal's attachment slots before splitting into many uploads.
 </div>
 
 <h2>2. Group A - HA-Web Design &amp; Installation Manual</h2>
@@ -135,6 +135,13 @@ Appendix B  Evidence index (D-slots)</pre>
 <ul>
   <li>Every file in <code>automation/</code>: host scripts, Ansible configuration, inventory, group variables, the five playbooks, the 13 templates, and the backup, restore and drill scripts.</li>
   <li>One small manifest file (Markdown or plain text) that lists each path, its role, and the command that runs it. This is the map that replaces the missing zip.</li>
+</ul>
+
+<h3>How many uploads?</h3>
+<ul>
+  <li>If the portal has one slot per deliverable: submit one Automation Materials document (manifest, code listings, run instructions). Never a zip or tar.</li>
+  <li>If it has several slots: upload files individually as the manifest lists, or group by category (host scripts, Ansible, operational scripts).</li>
+  <li>In every case: no secrets, and the manifest text must let the reader rebuild the directory tree.</li>
 </ul>
 
 <h3>Organization and format</h3>
@@ -234,6 +241,47 @@ Appendix: raw terminal logs (text, copyable)</pre>
     <li>[ ] Submitted at least two days before the last day of grade submission.</li>
   </ul>
 </div>
+
+<h2>9. Sequential procedure style (manuals)</h2>
+<p>No earlier mission manual was found on this machine to copy, so this is an agreed template rather than a reproduction.</p>
+<pre>### 7. Apache HTTP Server installation and configuration
+Host: jlpena1-web1, jlpena1-web2 (root)
+
+1. Install Apache.
+   $ dnf -y install httpd
+2. Create the document root.
+   $ mkdir -p /var/www/drupal
+3. Write the Drupal VirtualHost.
+   $ cat &lt;&lt;EOF &gt; /etc/httpd/conf.d/drupal.conf
+   ...
+   EOF
+4. Validate the configuration.
+   $ httpd -t
+   Expected: Syntax OK
+5. Start the service.
+   $ systemctl enable --now httpd
+   Verify: systemctl is-active httpd  -&gt;  active</pre>
+<ul>
+  <li>Host line at the top of every procedure section.</li>
+  <li>One action per numbered step; continuous numbering inside the section.</li>
+  <li>Every step has an expected result or a verify command.</li>
+  <li>Keep the manual's existing order; do not reorder sections.</li>
+  <li>Troubleshooting goes at the end of the section, not between steps.</li>
+  <li>No template heading with empty content.</li>
+</ul>
+<p>Status: not yet converted. Approve the template and the manuals can be converted section by section, in their existing order.</p>
+
+<h2>10. Confidence check</h2>
+<table>
+  <thead><tr><th>Claim</th><th>Source</th><th>Confidence</th><th>Action</th></tr></thead>
+  <tbody>
+    <tr><td>No zip; deliverables submitted separately</td><td>Portal text</td><td>High</td><td>Never zip anything.</td></tr>
+    <tr><td>Automation as 26 individual uploads</td><td>Our own manifest</td><td>Low-Medium</td><td>Check the portal's attachment slots first.</td></tr>
+    <tr><td>Evidence as one PDF</td><td>Our own manifest</td><td>Medium</td><td>One PDF if legible; otherwise split by slot group.</td></tr>
+    <tr><td>Sequential manuals</td><td>Your instruction</td><td>Medium</td><td>Use the template above; one sample converted.</td></tr>
+    <tr><td>Drills and final verification pass</td><td>pb04 output + drill logs</td><td>High</td><td>Keep <code>/root/evidence</code> and <code>lab_runbook/evidence</code>.</td></tr>
+  </tbody>
+</table>
 
 <p class="meta">Working document. Edit freely; it is intentionally plain HTML with no external dependencies so it can be printed or submitted later.</p>
 
