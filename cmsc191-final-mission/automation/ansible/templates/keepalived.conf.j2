@@ -26,7 +26,9 @@ vrrp_instance {{ vrrp_instance_name }} {
     # outage, web2 retains the VIP (no flapping / zero second interruption) and
     # syncs outage-window file uploads back to web1 within 5 seconds.
     state BACKUP
+{% if keepalived_priority | int > 100 %}
     nopreempt
+{% endif %}
 {% else %}
     state {{ 'MASTER' if keepalived_priority | int > 100 else 'BACKUP' }}
 {% endif %}

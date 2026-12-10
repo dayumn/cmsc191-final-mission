@@ -152,3 +152,20 @@ DB3_BRIDGED  = 10.0.9.129
 - Rejoin times: db3 ~85s, db2 ~90s, db1 ~75s. Quorum never dropped below 2/3.
 - Final state: all three `nic1="none"`, `nic2="intnet"`; `ip -br addr` = `lo` + `enp0s8` only; **0** `10.0.9.x` addresses on DBs; `wsrep_cluster_size=3`, `Primary`, `Synced`; VIP `10.0.9.248` → HTTP 200 (`X-HA-Web-Node: jlpena1-web1`); `drupal-db-backup.timer` active after db3 reboot.
 - Consequence: direct `10.0.9.x` DB access is retired; DBs are administered via `web1 → 192.168.10.x`.
+
+---
+
+## Phase 5 — Failure drills & evidence capture (⏳)
+
+**Where:** `web1` (`/usr/local/bin/fail_drill_helper.sh`) + browser on `work01` for screenshots.
+
+- ✅ **W6/W7 baseline:** Article `node/5` created; `test-banner*.png` present on web1 **and** web2; authenticated session row in Galera (`sessions WHERE uid=1` = 1); VIP on web1.
+- ⚠️ **HA-Web failover bug found in W8:** with `nopreempt` on **both** nodes, web2 refused to take the VIP when web1's `check_drupal` failed (priority 101 → 81). Keepalived kept web1 MASTER with `httpd` stopped (site down).
+  - **Fix:** asymmetric `nopreempt`. The higher-priority primary (web1) keeps it (no flap-back); the standby (web2) must be allowed to preempt a failing master. `keepalived.conf.j2` now emits `nopreempt` only when `keepalived_priority > 100`; web2's live config was edited to match.
+- ✅ **W8 (retry, logged in):** `systemctl stop httpd` on web1 → web2 MASTER, VIP HTTP 200 with `X-HA-Web-Node: jlpena1-web2`, session intact.
+- ✅ **W9:** `httpd` restarted on web1 → web2 **retains** the VIP (nopreempt on web1).
+- ✅ **W10:** `failover-upload.png` uploaded through the VIP while web2 was MASTER → reverse-synced to web1 (plus thumbnail); planned switchback returned the VIP to web1.
+- ✅ **W11:** `index.php` HTTP-500 fault on web1 while `httpd` stayed active → VIP moved to web2 (200); fault removed and VIP switched back.
+- Evidence logs committed under `lab_runbook/evidence/*.log` (11 files).
+- Minor helper bug: `fail_drill_helper.sh` status output inverts HAProxy roles (parses CSV field `$20` = `act` instead of `$21` = `bck`).
+- Pending: W12 (hard poweroff), B1–B6 (DB failover + IST), D10–D12 (DR restore), browser screenshots, and a final pb02/pb04 re-run after the Keepalived change.

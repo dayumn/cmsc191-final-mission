@@ -1,0 +1,9 @@
+=== Thursday, 10 December, 2026 01:21:58 PM PST ===
+--- web1 enp0s3 ---
+    inet 10.0.9.196/24 brd 10.0.9.255 scope global dynamic noprefixroute enp0s3
+    inet 10.0.9.248/24 scope global secondary enp0s3
+--- web2 enp0s3 ---
+    inet 10.0.9.202/24 brd 10.0.9.255 scope global dynamic noprefixroute enp0s3
+--- VIP probe ---
+HTTP/1.1 200 OK
+X-HA-Web-Node: jlpena1-web1
