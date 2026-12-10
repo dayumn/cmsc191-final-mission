@@ -127,9 +127,17 @@ DB3_BRIDGED  = 10.0.9.129
 
 ---
 
-## Phase 3.3 / HA restore (⏳)
+## Phase 3.3 / HA restore (✅)
 
 - ✅ **Backups (pb03):** `drupal-db-backup.timer` active on `db3`; initial dump `drupal_20261210_123905.sql.gz` (378K) + `.sha256`; off-node copy on `web1` verified `sha256sum -c` → `OK`. Recap `failed=0`.
 - ✅ **HA services restored:** `keepalived` + `drupal-files-sync.timer` started on both web nodes (web1 first). VIP `10.0.9.248/24` is held by **web1** (MASTER); web2 is BACKUP (Evidence W6 state). `settings.php` is 444 on both, `sites/default` 555.
 - ⚠️ **pb02 idempotency re-run aborted:** the SSH command returned 255 with zero output. At that moment `overlord08` had only **709 MiB available** (14 GiB used: our 5 VMs + another user's 4 VMs + host). Nothing was applied; keepalived/httpd/php-fpm and VIP ownership were unchanged. Not retried, to avoid OOM-aborting a web VM again.
 - Pending: pb02 second run (`changed=0`) and pb04 verification once the host has memory headroom.
+
+### Phase 3 completion (2026-12-10 ~12:50–13:00)
+
+- ⚠️ **`drupal-files-sync.service` was failing** with `203/EXEC ... Permission denied`: the script is labeled `keepalived_unconfined_script_exec_t` (required by Keepalived's notify hooks) but systemd cannot exec that type. Fix: `ExecStart=/bin/bash /usr/local/bin/sync_drupal_files.sh` (bash reads the script instead of exec'ing it directly). Applied to both web nodes and to `automation/ansible/templates/drupal-files-sync.service.j2`.
+- ✅ **`04_verify_cluster.yml` passed every assertion:** all 5 hosts `failed=0`/`changed=0`; SELinux Enforcing and 0 failed units; Galera `size=3 Primary Synced` on db1–3; VIP `10.0.9.248` on web1 (web2 BACKUP); HAProxy SQL lands on `jlpena1-db1`; VIP `/user/login` → 200 with `X-HA-Web-Node: jlpena1-web1`; off-node backup SHA-256 `OK`.
+- ✅ **pb02 idempotency proof:** first re-run converged the pending unit-file change (`changed=1`), second re-run: `jlpena1-web1 changed=0 failed=0`, `jlpena1-web2 changed=0 failed=0` (log `/root/pb02-rerun2.log`).
+- Note: the `vboxadd.service` and `fwupd-refresh.service` failures were pre-existing environment artifacts, not project units; their failed state was cleared with `systemctl reset-failed` for the verification run.
+- **Phase 3 Definition of Done: complete.** Remaining work is Phase 4 (detach DB bridged NICs) and Phase 5 (drills + evidence capture).

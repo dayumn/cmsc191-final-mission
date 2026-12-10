@@ -4,5 +4,7 @@ After=network-online.target keepalived.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/sync_drupal_files.sh
+# Run via bash: the script carries keepalived_unconfined_script_exec_t (needed by
+# Keepalived's notify hooks), which systemd is not allowed to exec directly.
+ExecStart=/bin/bash /usr/local/bin/sync_drupal_files.sh
 Nice=10
