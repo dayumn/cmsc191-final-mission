@@ -1,0 +1,139 @@
+
+PLAY [Phase 2 — Deploy Apache, PHP 8.5, Drupal 11.4.14, HAProxy, Keepalived & File Sync] ***
+
+TASK [Install Apache, PHP 8.5 extensions, HAProxy, Keepalived, and operational utilities] ***
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Ensure firewalld is enabled and running] *********************************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Permit HTTP and VRRP (IP protocol 112) in firewalld] *********************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Configure SELinux booleans for Apache, HAProxy, and Keepalived (Enforcing mode)] ***
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Deploy PHP 8.5 tuning for Drupal 11.4.14 (/etc/php.d/99-drupal.ini)] *****
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Deploy /etc/haproxy/haproxy.cfg] *****************************************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Enable and start HAProxy immediately so Drupal can reach 127.0.0.1:3306] ***
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Flush handlers so HAProxy listens on 127.0.0.1:3306 before SQL test] *****
+
+TASK [Flush handlers so HAProxy listens on 127.0.0.1:3306 before SQL test] *****
+
+TASK [Verify local HAProxy routes SQL connections to Galera cluster] ***********
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Check whether Drupal 11.4.14 is already installed at /var/www/drupal] ****
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Check for pre-staged Drupal tarball at /root/drupal-11.4.14.tar.gz] ******
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Download Drupal 11.4.14 tarball if not pre-staged] ***********************
+skipping: [jlpena1-web1]
+skipping: [jlpena1-web2]
+
+TASK [Extract Drupal 11.4.14 into /var/www/drupal] *****************************
+skipping: [jlpena1-web1]
+skipping: [jlpena1-web2]
+
+TASK [Ensure Drupal writable directories exist (files, private, config sync)] ***
+ok: [jlpena1-web1] => (item=/var/www/drupal/sites/default/files)
+ok: [jlpena1-web2] => (item=/var/www/drupal/sites/default/files)
+ok: [jlpena1-web1] => (item=/var/www/drupal-private)
+ok: [jlpena1-web2] => (item=/var/www/drupal-private)
+ok: [jlpena1-web1] => (item=/var/www/drupal-config/sync)
+ok: [jlpena1-web2] => (item=/var/www/drupal-config/sync)
+
+TASK [Check whether sites/default/settings.php already exists] *****************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Create sites/default/settings.php from default.settings.php if missing] ***
+skipping: [jlpena1-web1]
+skipping: [jlpena1-web2]
+
+TASK [Deploy shared HA settings.local.php (127.0.0.1:3306, hash_salt, trusted_host_patterns)] ***
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Ensure settings.php includes settings.local.php] *************************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Set Drupal baseline ownership and SELinux contexts] **********************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Deploy Apache VirtualHost (/etc/httpd/conf.d/drupal.conf)] ***************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Validate full Apache HTTP Server configuration (httpd -t)] ***************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Enable and start php-fpm and httpd] **************************************
+ok: [jlpena1-web1] => (item=php-fpm)
+ok: [jlpena1-web2] => (item=php-fpm)
+ok: [jlpena1-web1] => (item=httpd)
+ok: [jlpena1-web2] => (item=httpd)
+
+TASK [Deploy /usr/local/bin/sync_drupal_files.sh] ******************************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Deploy drupal-files-sync.service and drupal-files-sync.timer] ************
+ok: [jlpena1-web1] => (item=drupal-files-sync.service)
+ok: [jlpena1-web2] => (item=drupal-files-sync.service)
+ok: [jlpena1-web1] => (item=drupal-files-sync.timer)
+ok: [jlpena1-web2] => (item=drupal-files-sync.timer)
+
+TASK [Enable and start drupal-files-sync.timer] ********************************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Install fail_drill_helper.sh for controlled failover & DR drills] ********
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Deploy /usr/local/bin/check_drupal.sh] ***********************************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Apply SELinux label to Keepalived scripts if keepalived_unconfined_script_exec_t exists] ***
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Flush php-fpm and httpd handlers before starting Keepalived] *************
+
+TASK [Flush php-fpm and httpd handlers before starting Keepalived] *************
+
+TASK [Deploy /etc/keepalived/keepalived.conf] **********************************
+ok: [jlpena1-web2]
+ok: [jlpena1-web1]
+
+TASK [Enable and start keepalived] *********************************************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+PLAY RECAP *********************************************************************
+jlpena1-web1               : ok=26   changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+jlpena1-web2               : ok=26   changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+

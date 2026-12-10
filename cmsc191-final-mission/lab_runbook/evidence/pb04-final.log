@@ -1,0 +1,137 @@
+
+PLAY [Audit 1 — Base OS, Identity, SELinux, and Systemd Health (All 5 VMs)] ****
+
+TASK [Gather hostname, machine-id, SELinux mode, and failed units] *************
+ok: [jlpena1-web1]
+ok: [jlpena1-db2]
+ok: [jlpena1-db1]
+ok: [jlpena1-db3]
+ok: [jlpena1-web2]
+
+TASK [Assert SELinux is Enforcing and zero failed systemd units] ***************
+ok: [jlpena1-web1] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-web2] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-db1] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-db2] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-db3] => 
+    changed: false
+    msg: All assertions passed
+
+TASK [Print base health line] **************************************************
+ok: [jlpena1-web1] => 
+    msg: host=jlpena1-web1 mid=5b475102f81e49fda38b2abb90bb8476 selinux=Enforcing failed=0
+ok: [jlpena1-web2] => 
+    msg: host=jlpena1-web2 mid=6dcfe12e5d4b4f469b76de38f25d03f3 selinux=Enforcing failed=0
+ok: [jlpena1-db1] => 
+    msg: host=jlpena1-db1 mid=7c83a5044aa34c888e06d7689248538a selinux=Enforcing failed=0
+ok: [jlpena1-db2] => 
+    msg: host=jlpena1-db2 mid=fa25a054ed634cb7b65cba6877f68d18 selinux=Enforcing failed=0
+ok: [jlpena1-db3] => 
+    msg: host=jlpena1-db3 mid=c1ceb7df7ab846a187fe33ee6438f079 selinux=Enforcing failed=0
+
+PLAY [Audit 2 — 3-Node MariaDB Galera Cluster Quorum & Health Probes] **********
+
+TASK [Query Galera wsrep status variables] *************************************
+ok: [jlpena1-db1]
+ok: [jlpena1-db2]
+ok: [jlpena1-db3]
+
+TASK [Assert cluster size is 3, Primary, Synced (4), and Ready] ****************
+ok: [jlpena1-db1] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-db2] => 
+    changed: false
+    msg: All assertions passed
+ok: [jlpena1-db3] => 
+    changed: false
+    msg: All assertions passed
+
+TASK [Verify HTTP :9200 health responder returns 200 OK] ***********************
+ok: [jlpena1-db1]
+ok: [jlpena1-db2]
+ok: [jlpena1-db3]
+
+TASK [Check whether temporary bridged NIC1 is detached] ************************
+ok: [jlpena1-db1]
+ok: [jlpena1-db2]
+ok: [jlpena1-db3]
+
+TASK [Report DB node readiness] ************************************************
+ok: [jlpena1-db1] => 
+    msg: node=galera_db1 state=4 status=Primary ready=ON size=3 read_only=OFF | NIC1=DETACHED
+        (ISOLATED)
+ok: [jlpena1-db2] => 
+    msg: node=galera_db2 state=4 status=Primary ready=ON size=3 read_only=OFF | NIC1=DETACHED
+        (ISOLATED)
+ok: [jlpena1-db3] => 
+    msg: node=galera_db3 state=4 status=Primary ready=ON size=3 read_only=OFF | NIC1=DETACHED
+        (ISOLATED)
+
+PLAY [Audit 3 — HA-Web Services, HAProxy Routing, VIP Ownership, & Drupal HTTP Response] ***
+
+TASK [Verify required daemons are active] **************************************
+ok: [jlpena1-web2] => (item=httpd)
+ok: [jlpena1-web1] => (item=httpd)
+ok: [jlpena1-web1] => (item=php-fpm)
+ok: [jlpena1-web2] => (item=php-fpm)
+ok: [jlpena1-web1] => (item=haproxy)
+ok: [jlpena1-web2] => (item=haproxy)
+ok: [jlpena1-web1] => (item=keepalived)
+ok: [jlpena1-web2] => (item=keepalived)
+ok: [jlpena1-web2] => (item=drupal-files-sync.timer)
+ok: [jlpena1-web1] => (item=drupal-files-sync.timer)
+
+TASK [Run 3-layer health check script (/usr/local/bin/check_drupal.sh)] ********
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Check VIP ownership on enp0s3] *******************************************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Test SQL query through local HAProxy (127.0.0.1:3306)] *******************
+ok: [jlpena1-web1]
+ok: [jlpena1-web2]
+
+TASK [Report Web node status] **************************************************
+ok: [jlpena1-web1] => 
+    msg: "jlpena1-web1 | VIP Role=MASTER | Active DB Backend=jlpena1-db1\tgalera_db1"
+ok: [jlpena1-web2] => 
+    msg: "jlpena1-web2 | VIP Role=BACKUP | Active DB Backend=jlpena1-db1\tgalera_db1"
+
+PLAY [Audit 4 — End-to-End Floating VIP & Off-Node Backup Verification] ********
+
+TASK [Assert exactly ONE web node holds VIP 10.0.9.248 (no split-VIP)] *********
+ok: [jlpena1-web1] => 
+    changed: false
+    msg: All assertions passed
+
+TASK [Probe Drupal through Floating VIP http://10.0.9.248/user/login] **********
+ok: [jlpena1-web1]
+
+TASK [Verify latest off-node backup SHA-256 on web1] ***************************
+ok: [jlpena1-web1]
+
+TASK [Final Cluster Readiness Summary] *****************************************
+ok: [jlpena1-web1] => 
+    msg:
+    - 'VIP HTTP Status: 200 OK via http://10.0.9.248/user/login'
+    - 'Responding Node Header: X-HA-Web-Node: jlpena1-web1'
+    - 'Off-Node Backup Verification: drupal_20261210_141844.sql.gz: OK'
+
+PLAY RECAP *********************************************************************
+jlpena1-db1                : ok=8    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+jlpena1-db2                : ok=8    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+jlpena1-db3                : ok=8    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+jlpena1-web1               : ok=12   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+jlpena1-web2               : ok=8    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

@@ -1,0 +1,21 @@
+
+=== DRILL: Stopping MariaDB on primary Galera node db1 (192.168.10.21) ===
+Stopped mariadb on db1. Waiting 5s for HAProxy HTTP :9200 failover to db2...
+
+=== 1. VIP Ownership (Target VIP: 10.0.9.248) ===
+  jlpena1-web1   (192.168.10.11): BACKUP
+  jlpena1-web2   (192.168.10.12): MASTER (HOLDS VIP)
+
+=== 2. Live VIP HTTP Probe (http://10.0.9.248/user/login) ===
+HTTP/1.1 200 OK
+X-HA-Web-Node: jlpena1-web2
+
+=== 3. Galera 3-Node Quorum & HTTP :9200 Health Probes ===
+  jlpena1-db1    (192.168.10.21): mariadb client error: ERROR 2002 (HY000): Can't connect to local server through socket '/var/lib/mysql/mysql.sock' (2) [HTTP 503] 
+  jlpena1-db2    (192.168.10.22): node=galera_db2 state=4 status=Primary ready=ON size=2 read_only=OFF  [HTTP 200] 
+  jlpena1-db3    (192.168.10.23): node=galera_db3 state=4 status=Primary ready=ON size=2 read_only=OFF  [HTTP 200] 
+
+=== 4. Local HAProxy Backends (web1 127.0.0.1:8404) ===
+  jlpena1-db1    status=DOWN   role=BACKUP
+  jlpena1-db2    status=UP     role=PRIMARY
+  jlpena1-db3    status=UP     role=PRIMARY

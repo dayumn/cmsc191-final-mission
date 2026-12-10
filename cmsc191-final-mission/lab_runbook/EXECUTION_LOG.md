@@ -168,4 +168,9 @@ DB3_BRIDGED  = 10.0.9.129
 - ✅ **W11:** `index.php` HTTP-500 fault on web1 while `httpd` stayed active → VIP moved to web2 (200); fault removed and VIP switched back.
 - Evidence logs committed under `lab_runbook/evidence/*.log` (11 files).
 - Minor helper bug: `fail_drill_helper.sh` status output inverts HAProxy roles (parses CSV field `$20` = `act` instead of `$21` = `bck`).
-- Pending: W12 (hard poweroff), B1–B6 (DB failover + IST), D10–D12 (DR restore), browser screenshots, and a final pb02/pb04 re-run after the Keepalived change.
+- ✅ **W12:** hard `poweroff` of web1 → web2 served the VIP within ~3s with the session intact; web1 rebooted as BACKUP.
+- ✅ **B1–B6:** baseline article on all 3 nodes; db1 stopped → db2/db3 `size=2 Primary`, HAProxy db1 DOWN; SQL via HAProxy landed on **db2**; `node/7` "Written During DB1 Outage" created during the outage; db1 IST-rejoined (`size=3`, `state=4`) and `node/7` exists on db1 → zero data loss.
+- ✅ **D10–D12:** replicated `DROP TABLE node_field_data`, verified restore from the 14:18 off-node dump. After restore all 3 nodes report `nodes=2 users=2`. Note: early restore attempts hung on a killed import connection; db3 MariaDB was restarted and the restore re-run (~18 min, per-table Galera DDL).
+- ✅ **Final pb04 passed** every assertion (`rc=0`, all 5 hosts `failed=0 changed=0`). The environment's recurring `vboxadd.service` failure was cleared with `systemctl reset-failed` again.
+- ⚠️ pb02 idempotency was proven earlier (`changed=0`, `/root/pb02-rerun2.log`), but a post-Keepalived-change re-run was not captured: long silent SSH runs kept dropping. The Keepalived template change is committed and synced to web1.
+- Evidence bundle in `lab_runbook/evidence/` (18 logs) plus browser screenshots held by the operator.
