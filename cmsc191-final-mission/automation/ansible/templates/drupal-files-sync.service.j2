@@ -3,8 +3,7 @@ Description=Active-Master Drupal Uploaded Files Synchronizer (SSH rsync)
 After=network-online.target keepalived.service
 
 [Service]
+SELinuxContext=system_u:system_r:unconfined_t:s0
 Type=oneshot
-# Run via bash: the script carries keepalived_unconfined_script_exec_t (needed by
-# Keepalived's notify hooks), which systemd is not allowed to exec directly.
 ExecStart=/bin/bash /usr/local/bin/sync_drupal_files.sh
 Nice=10
