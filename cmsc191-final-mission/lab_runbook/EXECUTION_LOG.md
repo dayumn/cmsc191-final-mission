@@ -88,3 +88,30 @@ DB3_BRIDGED  = 10.0.9.129
 - **Idempotency re-run pb02** (A4); **pb04 verify** (A5).
 - **Detach NIC** (D7); **drills** W8–W12, B1–B6, D10–D12 (browser + terminal).
 - Keep full logs: `ansible-playbook ... 2>&1 | tee /root/evidence/pb01.log`.
+
+---
+
+## Phase 3.2 / Drupal installer blocker (⏳ in progress)
+
+**Where:** `web1` (`jlpena1-web1`) as Ansible control; browser on `work01` (`10.0.4.217`) via VIP `10.0.9.248` (VIP held by `web2`).
+**Symptom:** `http://10.0.9.248/core/install.php` died with php-fpm `SQLSTATE[HY000] ... 2006 MySQL server has gone away` after 12 tables; reload → "installation can only be continued in the browser session that started it".
+
+**Observed evidence (2026-12-10 ~10:42–10:43):**
+- Apache `drupal_error.log`: repeated `[proxy_fcgi:error] ... (70007) The timeout specified has expired ... AH01075: Error dispatching request to : (polling)` on both web nodes (browser request at 10:42:49 on web2; then `127.0.0.1` health-probe requests every ~2s until 10:43:19).
+- MariaDB on db1: `Aborted connection ... user: 'drupal' host: 'jlpena1-web1/web2' (Got an error writing communication packets)` at 10:43:20, plus `Ignoring error 'Table 'cache_data' already exists'` warnings at 10:43:10.
+- Keepalived: `Track script chk_drupal is already running, expect idle - skipping run`.
+- HAProxy stats: db1 UP active, db2/db3 UP backup; `:9200` on all 3 = `state=4 status=Primary size=3`.
+
+**Root cause (single hypothesis):** the default 60s Apache `mod_proxy_fcgi` timeout expired during the installer's long synchronous Galera DDL batch; php-fpm aborted its DB connections mid-statement. `check_drupal.sh` runs every 2s; its curl aborts at 2s but the server-side PHP request keeps running, piling up hung workers/DB connections during install and compounding the problem.
+
+**Minimal fix applied (both web nodes):**
+- `/etc/httpd/conf.d/drupal.conf`: `ProxyTimeout 600`
+- `/etc/haproxy/haproxy.cfg`: `timeout client/server 600s`
+- `/etc/php-fpm.d/www.conf`: `request_terminate_timeout = 600`
+- `/etc/php.d/99-drupal.ini`: `max_execution_time = 600`
+- Paused `keepalived` + `drupal-files-sync.timer` during the installer (removes VIP/health-check churn).
+- Reset the half-created schema on db1 (12 tables → 0): `DROP DATABASE drupal; CREATE DATABASE drupal utf8mb4/utf8mb4_unicode_ci`; verified replicated on db2 (`tables=0`).
+
+**Verification:** `httpd -t` Syntax OK; HAProxy config valid; all services active; quorum 3/3 at `:9200`; direct installer URL `http://10.0.9.202/core/install.php` returns HTTP 200.
+
+**Next:** complete the browser wizard on the direct web2 address; then reconcile/lock `settings.php`, restore keepalived/file-sync, run pb03 backups, pb02 idempotency, pb04 verification.

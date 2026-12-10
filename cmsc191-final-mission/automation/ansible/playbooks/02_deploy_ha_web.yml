@@ -92,7 +92,7 @@
           memory_limit = 256M
           upload_max_filesize = 32M
           post_max_size = 32M
-          max_execution_time = 120
+          max_execution_time = 600
           date.timezone = Asia/Manila
           opcache.enable = 1
           opcache.memory_consumption = 128
