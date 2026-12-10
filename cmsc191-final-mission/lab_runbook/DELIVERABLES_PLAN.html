@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMSC 191 Final Mission - Deliverables Plan</title>
+<style>
+  :root { --ink:#1d1d1f; --muted:#5a5f66; --line:#d7dbe0; --accent:#1a4b8b; --warn:#8b1a1a; }
+  * { box-sizing: border-box; }
+  body { margin: 2.2rem auto; max-width: 62rem; padding: 0 1.2rem 4rem; color: var(--ink);
+         font: 15px/1.55 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.7rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.25rem; margin: 2.2rem 0 .6rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1.02rem; margin: 1.4rem 0 .4rem; }
+  p.lede { color: var(--muted); margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; margin: .7rem 0 1.2rem; font-size: .92rem; }
+  th, td { border: 1px solid var(--line); padding: .45rem .55rem; vertical-align: top; text-align: left; }
+  th { background: #f4f6f8; font-weight: 600; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
+  code { background: #f1f3f5; padding: .08rem .3rem; border-radius: 3px; font-size: .9em; }
+  pre { background: #f6f7f9; border: 1px solid var(--line); border-radius: 4px; padding: .7rem .9rem; overflow-x: auto; font-size: .85rem; }
+  ul, ol { margin: .3rem 0 .9rem; padding-left: 1.3rem; }
+  li { margin: .18rem 0; }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .note { border-left: 3px solid var(--accent); padding: .1rem 0 .1rem .8rem; color: #333; margin: .8rem 0 1.2rem; }
+  .warn { border-left: 3px solid var(--warn); padding: .1rem 0 .1rem .8rem; margin: .8rem 0 1.2rem; }
+  .tag { display: inline-block; font-size: .75rem; letter-spacing: .02em; text-transform: uppercase;
+         border: 1px solid var(--line); border-radius: 999px; padding: .1rem .5rem; color: var(--muted); }
+  .box { border: 1px solid var(--line); border-radius: 5px; padding: .6rem 1rem; margin: .6rem 0 1.2rem; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2rem; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  @media print {
+    body { margin: 0; max-width: none; font-size: 10.5pt; }
+    h2 { break-after: avoid; } table, pre, .box { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+
+<h1>CMSC 191 Final Mission - Deliverables Plan</h1>
+<p class="lede">The DevOps Executive. Working document for organizing and submitting the final mission deliverables.</p>
+
+<div class="meta">
+  Author: Justin Dayne Bryant L. Pena (jlpena1) &middot; Institute of Computer Science, UP Los Ba&ntilde;os<br>
+  Portal rule: submit each deliverable separately, never as a zip archive. There is no fixed due date; everything must be submitted at least two days before the last day of grade submission.
+</div>
+
+<h2>1. Deliverable map</h2>
+<table>
+  <thead>
+    <tr><th>Group</th><th>Deliverable</th><th>Rubric</th><th>Files uploaded separately</th><th>Format</th><th>Status</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>A</td><td>HA-Web Design &amp; Installation Manual</td><td>Design 15% + Manual 15%</td><td><code>Manual_1_HA_Web_Drupal.pdf</code>, <code>01_ha_web_architecture.svg</code>, <code>03_full_stack_request_flow.svg</code></td><td>PDF + SVG</td><td>[ ]</td></tr>
+    <tr><td>B</td><td>HA-DB Design &amp; Installation Manual</td><td>Design 20% + Manual 20% + Bonus B 10%</td><td><code>Manual_2_HA_DB_MariaDB_Galera.pdf</code>, <code>02_ha_db_galera_topology.svg</code></td><td>PDF + SVG</td><td>[ ]</td></tr>
+    <tr><td>C</td><td>Automation Materials</td><td>Implementation + Bonus A 5%</td><td>3 host scripts, <code>ansible.cfg</code>, <code>hosts.ini</code>, <code>all.yml</code>, 5 playbooks, 13 templates, 3 scripts, plus an automation manifest</td><td>Source files, one per upload</td><td>[ ]</td></tr>
+    <tr><td>D</td><td>VirtualBox Implementation Evidence</td><td>Impl HA-Web 10% + Impl HA-DB 20% + Bonus C 10%</td><td>Configuration Record + Evidence PDF(s): W1-W12, D1-D12, A1-A5, B1-B6</td><td>PDF</td><td>[ ]</td></tr>
+    <tr><td>Extra</td><td>Project index and execution record</td><td>Supporting</td><td><code>README.md</code>, <code>EXECUTION_LOG.md</code></td><td>Markdown</td><td>[ ]</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  Count the uploads before submitting: the automation group alone is about 26 individual files. The portal does not accept archives, so every file is its own upload.
+</div>
+
+<h2>2. Group A - HA-Web Design &amp; Installation Manual</h2>
+
+<h3>Content</h3>
+<ul>
+  <li>Part I: design rationale (active-passive VRRP, VIP, the three health-check layers, DB-backed sessions, active-master file sync, why NFS on a DB node was rejected).</li>
+  <li>Part II: installation for all 18 required topics, each with Purpose, Prerequisites, Procedure, Expected Result, Explanation, Verification, Troubleshooting.</li>
+  <li>Part III: testing, failure simulation, troubleshooting guide, automation appendix.</li>
+  <li>Appendix: evidence index mapping W-slots to figures and the commands that produced them.</li>
+</ul>
+
+<h3>Organization</h3>
+<pre>Cover (title, course, author, date, document ID - no other metadata)
+Document control (one small table: version, date, scope)
+Table of contents
+Part I  Design            sections 1-5
+Part II Installation      sections 6-15
+Part III Operations      sections 16-18
+Appendix A  Automation reference
+Appendix B  Evidence index (W-slots)</pre>
+
+<h3>Format and clarity</h3>
+<ul>
+  <li>A4, 11 pt body, generous margins, numbered headings, page numbers.</li>
+  <li>Every command block states the host in a comment or prompt. Every block is followed by the expected output or a verification command.</li>
+  <li>Figures numbered and captioned ("Figure 4 - VIP ownership before failover"). Tables carry units.</li>
+  <li>Use one spelling for each entity everywhere: <code>jlpena1-web1</code>, <code>10.0.9.248</code>, <code>VRID 59</code>, <code>Drupal 11.4.14</code>.</li>
+  <li>Where a step was actually done in the lab, show the capture; where it was not, say so instead of implying it.</li>
+</ul>
+
+<h3>Slop risks to remove</h3>
+<ul>
+  <li>Opening paragraphs that praise the project instead of stating the deployment goal.</li>
+  <li>Repeating the same seven-heading skeleton with empty content under some headings.</li>
+  <li>Architecture claims without a matching diagram or command.</li>
+</ul>
+
+<h2>3. Group B - HA-DB Design &amp; Installation Manual</h2>
+
+<h3>Content</h3>
+<ul>
+  <li>Design: why Galera over async replication or 2-node, the virtually-synchronous certification model, flow control, quorum mathematics and split-brain behavior, IST versus SST, active-backup HAProxy routing, backup and disaster recovery, and an explicit limitations section.</li>
+  <li>Installation: all 16 required topics, same seven-part procedure structure.</li>
+  <li>Bonus B is judged on the manual, so make the advanced subsections explicit rather than implied: certification, flow control, IST/SST, failure modes, HAProxy HTTP probe design, and what the design does not protect against.</li>
+</ul>
+
+<h3>Organization</h3>
+<pre>Part I  Design and rationale     sections 1-4
+Part II Installation            sections 5-13
+Part III Operations and DR      sections 14-16
+Appendix A  Automation reference
+Appendix B  Evidence index (D-slots)</pre>
+
+<h3>Format and clarity</h3>
+<ul>
+  <li>Same layout rules as Group A, so the two manuals read as one series.</li>
+  <li>Show quorum reasoning as a small table (3 nodes: 2 alive = Primary, 1 alive = Non-Primary) rather than prose alone.</li>
+  <li>Distinguish clearly between what was measured in the lab and what is a general property of Galera.</li>
+</ul>
+
+<h3>Slop risks to remove</h3>
+<ul>
+  <li>Buzzwords such as "seamlessly", "robust" and "enterprise-grade" standing in for a mechanism.</li>
+  <li>Numbers that do not reconcile with the configuration (for example, memory figures that differ from the VM settings).</li>
+</ul>
+
+<h2>4. Group C - Automation Materials</h2>
+
+<h3>Content</h3>
+<ul>
+  <li>Every file in <code>automation/</code>: host scripts, Ansible configuration, inventory, group variables, the five playbooks, the 13 templates, and the backup, restore and drill scripts.</li>
+  <li>One small manifest file (Markdown or plain text) that lists each path, its role, and the command that runs it. This is the map that replaces the missing zip.</li>
+</ul>
+
+<h3>Organization and format</h3>
+<ul>
+  <li>Upload the files exactly as they exist in the repository, preserving relative paths in the manifest.</li>
+  <li>Keep shebangs, executable bits and consistent indentation. Run <code>bash -n</code> on shell files and a YAML parse on Ansible files before submitting.</li>
+  <li>No secrets: never upload <code>secrets.yml</code>, vault passwords, keys, or <code>.my.cnf</code> files. Placeholders only.</li>
+  <li>Header comment in each script: purpose, inputs, outputs, and the host it runs on.</li>
+</ul>
+
+<h3>Slop risks to remove</h3>
+<ul>
+  <li>Generated-looking boilerplate comments that restate the code.</li>
+  <li>Dead parameters, commented-out experiments, or TODO markers left in.</li>
+  <li>Hardcoded lab IPs where a variable already exists.</li>
+</ul>
+
+<h2>5. Group D - VirtualBox Implementation Evidence</h2>
+
+<h3>Content</h3>
+<ul>
+  <li>Page 1: configuration record (VM names, guest hostnames, bridged and private IPs, VIP, VRID, internal network, software versions, host specification). One compact table.</li>
+  <li>Then one section per slot group: <strong>W1-W12</strong> (HA-Web), <strong>D1-D12</strong> (HA-DB, backup and DR), <strong>A1-A5</strong> (automation), <strong>B1-B6</strong> (Bonus C failover).</li>
+  <li>Each slot: ID and title, exact command or action, expected result, captured output or screenshot, one line of interpretation, timestamp.</li>
+</ul>
+
+<h3>Organization</h3>
+<pre>1. Configuration record (1 page)
+2. HA-Web evidence        W1-W12
+3. HA-DB evidence         D1-D12
+4. Automation evidence    A1-A5
+5. Advanced HA-DB         B1-B6
+Appendix: raw terminal logs (text, copyable)</pre>
+
+<h3>Format and clarity</h3>
+<ul>
+  <li>Prefer copyable terminal text for terminal proofs; use screenshots only for browser state (logged-in session, upload, failover tab, status report).</li>
+  <li>Crop screenshots to the relevant browser or terminal area, and caption what the reader should see.</li>
+  <li>Redact passwords, session cookies, <code>hash_salt</code> and <code>secrets.yml</code> lines with solid boxes. Verify every image before submitting.</li>
+  <li>Keep the raw logs as an appendix so the screenshots can be checked against them.</li>
+</ul>
+
+<h3>Slop risks to remove</h3>
+<ul>
+  <li>Screenshots that do not show the claim (for example, a failover page without the node header, or a logged-out page labeled "session survived").</li>
+  <li>Unrelated browser tabs, bookmarks, personal notifications, or an uncropped desktop.</li>
+  <li>"All tests passed" with no output behind it.</li>
+</ul>
+
+<h2>6. Cross-cutting formatting rules</h2>
+<div class="cols">
+  <div>
+    <h3>Keep</h3>
+    <ul>
+      <li>Concrete numbers: versions, IPs, counts, timings.</li>
+      <li>Real command output, including the parts that needed a fix.</li>
+      <li>One consistent voice and one naming convention.</li>
+      <li>Short paragraphs, one idea each.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Remove</h3>
+    <ul>
+      <li>Decorative metadata rows (classification, status, "generated by", badges).</li>
+      <li>Emoji and marketing adjectives in formal documents.</li>
+      <li>Placeholder text and unused template sections.</li>
+      <li>Claims that the evidence does not show.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>7. AI-slop checklist</h2>
+<p class="tag">Flag before submitting</p>
+<ul>
+  <li><strong>Voice:</strong> "In today's fast-paced world", "This project is a testament to", "In conclusion". Delete intros and outros that say nothing.</li>
+  <li><strong>Buzzwords:</strong> comprehensive, robust, seamless, leverage, delve, crucial, pivotal, landscape, furthermore/moreover chains.</li>
+  <li><strong>Rhythm:</strong> every paragraph the same length; every section the same shape; trios of adjectives.</li>
+  <li><strong>Bullet padding:</strong> bullets that repeat the heading or say "ensures reliability" without a mechanism.</li>
+  <li><strong>Fake precision:</strong> percentages and speedups with no measurement behind them.</li>
+  <li><strong>Inconsistency:</strong> two values for the same fact (memory, VRID, IP, version) across documents.</li>
+  <li><strong>Metadata noise:</strong> cover pages full of status tables, document-control fields nobody reads, or "Created with ..." footers.</li>
+  <li><strong>Evidence gaps:</strong> a screenshot that does not show the claim, or a claim with no screenshot or log.</li>
+  <li><strong>Leftovers:</strong> placeholder text, commented-out code, TODO markers, unused template headings.</li>
+  <li><strong>Uniform tables:</strong> perfectly symmetric tables with empty or identical cells, generated to look thorough.</li>
+  <li><strong>Self-reference:</strong> any mention of an AI, a prompt, or "as an AI language model".</li>
+</ul>
+
+<h2>8. Submission checklist</h2>
+<div class="box">
+  <ul>
+    <li>[ ] All four groups uploaded separately; no zip archive anywhere.</li>
+    <li>[ ] Automation files counted individually (about 26 uploads).</li>
+    <li>[ ] No secrets in any file or screenshot.</li>
+    <li>[ ] Every manual claim has a matching figure, command output or explicit "not captured" note.</li>
+    <li>[ ] Version, IP and hostname values reconcile across all documents.</li>
+    <li>[ ] PDFs open cleanly, page numbers work, images are legible at 100%.</li>
+    <li>[ ] Submitted at least two days before the last day of grade submission.</li>
+  </ul>
+</div>
+
+<p class="meta">Working document. Edit freely; it is intentionally plain HTML with no external dependencies so it can be printed or submitted later.</p>
+
+</body>
+</html>
