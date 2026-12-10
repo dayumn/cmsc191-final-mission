@@ -91,7 +91,7 @@ DB3_BRIDGED  = 10.0.9.129
 
 ---
 
-## Phase 3.2 / Drupal installer blocker (⏳ in progress)
+## Phase 3.2 / Drupal installer blocker (✅ installer complete; HA restore pending)
 
 **Where:** `web1` (`jlpena1-web1`) as Ansible control; browser on `work01` (`10.0.4.217`) via VIP `10.0.9.248` (VIP held by `web2`).
 **Symptom:** `http://10.0.9.248/core/install.php` died with php-fpm `SQLSTATE[HY000] ... 2006 MySQL server has gone away` after 12 tables; reload → "installation can only be continued in the browser session that started it".
@@ -115,3 +115,12 @@ DB3_BRIDGED  = 10.0.9.129
 **Verification:** `httpd -t` Syntax OK; HAProxy config valid; all services active; quorum 3/3 at `:9200`; direct installer URL `http://10.0.9.202/core/install.php` returns HTTP 200.
 
 **Next:** complete the browser wizard on the direct web2 address; then reconcile/lock `settings.php`, restore keepalived/file-sync, run pb03 backups, pb02 idempotency, pb04 verification.
+
+### Resolution (2026-12-10 ~12:05–12:22)
+
+- ✅ Browser wizard completed on `http://10.0.9.202/core/install.php` (configure POST 12:04:58 → 302). `install_task = done`, `install_time` set; admin user `jlpena1` (uid 1) exists.
+- ⚠️ First front-page load returned HTTP 500 with `SQLSTATE[40001] ... 1213 Deadlock found ... INSERT INTO "cache_data"` in `/var/log/php-fpm/www-error.log`. Cause: Drupal creates cache-bin tables lazily, and each `CREATE TABLE` is a slow Galera DDL. Concurrent requests (the 2s Keepalived health checks from boot) piled up ~25 php-fpm workers all racing the same cache-table DDLs.
+- ✅ Waited for the DDL backlog to drain (43 → 56 tables, all `cache_*` bins present), then a single request returned `HTTP/1.1 200 OK` (11 ms) for `/` and `/user/login`; external probe from `work01` also 200. No code change was needed for this.
+- ⚠️ **Web VMs aborted by the host.** `VBoxManage showvminfo` showed `VMState="aborted"` for `jlpena1_drupal_web1` and `_web2`; only `db1–db3` kept running. The host is shared: another user (`jbsapin`) runs 4 VMs. With 5 × 2048 MB of ours + ~4.5 GB of theirs on a 15 GiB host, this is consistent with host memory pressure (kernel log not readable as `jlpena1`, so not proven). Per shared-lab safety the human approved restarting **web2 only at 1536 MB**; web1 remains powered off pending a decision.
+- Current: `keepalived` and `drupal-files-sync.timer` stopped; site reachable at `http://10.0.9.202/` (web2 bridged DHCP). `settings.php` = 0444 on web2, 0644 on the powered-off web1 (reconcile when web1 returns).
+- Note: the continuation prompt said the VMs were 1280 MB, but `VBoxManage showvminfo` reported `memory=2048` for all five.
