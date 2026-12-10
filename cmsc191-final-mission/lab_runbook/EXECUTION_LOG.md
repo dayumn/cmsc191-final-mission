@@ -141,3 +141,14 @@ DB3_BRIDGED  = 10.0.9.129
 - ✅ **pb02 idempotency proof:** first re-run converged the pending unit-file change (`changed=1`), second re-run: `jlpena1-web1 changed=0 failed=0`, `jlpena1-web2 changed=0 failed=0` (log `/root/pb02-rerun2.log`).
 - Note: the `vboxadd.service` and `fwupd-refresh.service` failures were pre-existing environment artifacts, not project units; their failed state was cleared with `systemctl reset-failed` for the verification run.
 - **Phase 3 Definition of Done: complete.** Remaining work is Phase 4 (detach DB bridged NICs) and Phase 5 (drills + evidence capture).
+
+---
+
+## Phase 4 — Quorum-safe DB bridged-NIC detachment (✅)
+
+**Where:** `overlord08` (`VBoxManage`) + `web1` (quorum verification).
+
+- Rolling order **db3 → db2 → db1**: `VBoxManage controlvm <vm> acpipowerbutton` → wait for `VMState=poweroff` (clean, 9–12 poll cycles) → `VBoxManage modifyvm <vm> --nic1 none` → `startvm --type headless` → poll `:9200` until `state=4 size=3`.
+- Rejoin times: db3 ~85s, db2 ~90s, db1 ~75s. Quorum never dropped below 2/3.
+- Final state: all three `nic1="none"`, `nic2="intnet"`; `ip -br addr` = `lo` + `enp0s8` only; **0** `10.0.9.x` addresses on DBs; `wsrep_cluster_size=3`, `Primary`, `Synced`; VIP `10.0.9.248` → HTTP 200 (`X-HA-Web-Node: jlpena1-web1`); `drupal-db-backup.timer` active after db3 reboot.
+- Consequence: direct `10.0.9.x` DB access is retired; DBs are administered via `web1 → 192.168.10.x`.
